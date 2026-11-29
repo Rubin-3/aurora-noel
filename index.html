@@ -1,0 +1,4468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aurora Noel · 极光圣诞 3D 交互艺术装置</title>
+
+  <!-- Google Fonts: Cinzel 衬线字体与优雅中文字体回退 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- 专属预设数据（导出单文件 HTML 时自动写入定制祝福、信件、主题与照片，支持直接双击打开） -->
+  <script id="aurora-preset-config" type="application/json">{}</script>
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --gold-primary: #d4af37;
+      --gold-light: #f9e6b3;
+      --gold-bright: #ffd700;
+      --gold-border: rgba(212, 175, 55, 0.48);
+      --gold-border-strong: rgba(249, 230, 179, 0.85);
+      --gold-glow: rgba(212, 175, 55, 0.32);
+      --night-deep: #020611;
+      --night-mid: #071428;
+      --glass-bg: rgba(7, 17, 36, 0.56);
+      --glass-bg-hover: rgba(16, 34, 66, 0.72);
+      --crimson: #d92038;
+      --emerald: #128c53;
+      --aurora-cyan: #00f5d4;
+      --text-main: #f7f2e7;
+      --text-muted: rgba(247, 242, 231, 0.72);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--night-deep);
+      font-family: 'Cinzel', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 启动加载优雅过渡层 */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 99;
+      background: radial-gradient(circle at 50% 42%, #0a1f3d 0%, #020611 72%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.65s ease, visibility 0.65s ease;
+    }
+
+    #loading-screen.fade-out {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loading-star {
+      font-size: 2.6rem;
+      animation: pulseDot 1.6s infinite ease-in-out;
+      filter: drop-shadow(0 0 18px rgba(255, 215, 0, 0.75));
+    }
+
+    .loading-title {
+      font-family: 'Cinzel', serif;
+      font-size: 1.5rem;
+      letter-spacing: 0.22em;
+      color: var(--gold-light);
+    }
+
+    .loading-sub {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    /* ==================== 3D 渲染容器与底部雪山剪影 ==================== */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* 底部简约雪山剪影图层（叠加极光边缘反光） */
+    .mountain-silhouette {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      width: 100%;
+      height: 19vh;
+      min-height: 110px;
+      max-height: 210px;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0.96;
+      filter: drop-shadow(0 -8px 24px rgba(0, 245, 212, 0.12));
+    }
+
+    /* 顶部与四周柔和暗角，凸显赛博奢华氛围 */
+    .vignette-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 45%, transparent 48%, rgba(2, 6, 17, 0.68) 100%),
+        linear-gradient(180deg, rgba(2, 6, 17, 0.45) 0%, transparent 22%, transparent 82%, rgba(2, 6, 18, 0.85) 100%);
+    }
+
+    /* ==================== UI 顶层容器（支持按 H 键隐藏） ==================== */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #ui-layer.ui-hidden {
+      opacity: 0;
+      transform: scale(1.015);
+      pointer-events: none !important;
+    }
+
+    #ui-layer.ui-hidden * {
+      pointer-events: none !important;
+    }
+
+    /* 通用磨砂玻璃面板 */
+    .glass-panel {
+      pointer-events: auto;
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      border: 1px solid var(--gold-border);
+      box-shadow:
+        0 10px 36px rgba(0, 0, 0, 0.55),
+        inset 0 0 18px rgba(212, 175, 55, 0.08);
+      border-radius: 14px;
+    }
+
+    /* ==================== 左上角品牌标题与祝福语区 ==================== */
+    .brand-header {
+      position: absolute;
+      top: 26px;
+      left: 30px;
+      max-width: 470px;
+      padding: 20px 24px;
+      pointer-events: auto;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .brand-header:hover {
+      border-color: var(--gold-border-strong);
+      box-shadow:
+        0 12px 42px rgba(0, 0, 0, 0.65),
+        0 0 24px rgba(212, 175, 55, 0.16),
+        inset 0 0 22px rgba(212, 175, 55, 0.12);
+    }
+
+    .brand-eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.72rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--aurora-cyan);
+      margin-bottom: 4px;
+      text-shadow: 0 0 10px rgba(0, 245, 212, 0.45);
+    }
+
+    .brand-eyebrow .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--aurora-cyan);
+      box-shadow: 0 0 10px var(--aurora-cyan);
+      animation: pulseDot 2.2s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.35); opacity: 1; }
+    }
+
+    .brand-title {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(1.85rem, 3vw, 2.55rem);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff6d6 0%, #f1ca68 38%, #d4af37 68%, #fff1be 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 2px 14px rgba(212, 175, 55, 0.35));
+    }
+
+    .brand-subtitle {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(0.95rem, 1.5vw, 1.18rem);
+      font-weight: 600;
+      letter-spacing: 0.24em;
+      color: var(--gold-light);
+      margin-top: 4px;
+      opacity: 0.92;
+    }
+
+    .date-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(212, 175, 55, 0.24);
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+    }
+
+    .date-badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 175, 55, 0.38);
+      background: rgba(212, 175, 55, 0.12);
+      color: var(--gold-light);
+      font-size: 0.72rem;
+    }
+
+    .blessing-box {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(212, 175, 55, 0.16) 0%, rgba(18, 140, 83, 0.12) 55%, rgba(217, 32, 56, 0.14) 100%);
+      border: 1px solid rgba(212, 175, 55, 0.42);
+    }
+
+    .blessing-text {
+      font-family: 'Noto Serif SC', 'Cinzel', serif;
+      font-size: 1.02rem;
+      font-weight: 600;
+      color: #fff6dc;
+      letter-spacing: 0.06em;
+      text-shadow: 0 0 12px rgba(212, 175, 55, 0.45);
+      word-break: break-word;
+    }
+
+    .blessing-edit-btn {
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid var(--gold-border);
+      color: var(--gold-light);
+      font-family: inherit;
+      font-size: 0.72rem;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.25s ease;
+    }
+
+    .blessing-edit-btn:hover {
+      background: rgba(212, 175, 55, 0.34);
+      border-color: var(--gold-bright);
+      color: #fff;
+    }
+
+    .blessing-input-row {
+      display: none;
+      margin-top: 8px;
+      gap: 6px;
+    }
+
+    .blessing-input-row.active {
+      display: flex;
+    }
+
+    .blessing-input {
+      flex: 1;
+      background: rgba(3, 10, 24, 0.78);
+      border: 1px solid var(--gold-border-strong);
+      border-radius: 7px;
+      padding: 6px 10px;
+      color: #fff;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    /* ==================== 右上角控制栏与摄像头手势追踪窗口 ==================== */
+    .top-right-panel {
+      position: absolute;
+      top: 26px;
+      right: 30px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .action-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 680px;
+      gap: 7px;
+      pointer-events: auto;
+    }
+
+    .gold-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--gold-border);
+      color: var(--gold-light);
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .gold-btn:hover {
+      background: var(--glass-bg-hover);
+      border-color: var(--gold-bright);
+      color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 16px var(--gold-glow);
+    }
+
+    .gold-btn.active {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.32), rgba(18, 140, 83, 0.28));
+      border-color: var(--gold-bright);
+      color: #fff;
+      box-shadow: 0 0 20px rgba(212, 175, 55, 0.38);
+    }
+
+    /* 手势状态与摄像头画中画卡片 */
+    .camera-card {
+      width: 278px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: all 0.35s ease;
+    }
+
+    .camera-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--gold-light);
+      white-space: nowrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+      background: rgba(212, 175, 55, 0.14);
+      border: 1px solid rgba(212, 175, 55, 0.38);
+      color: var(--gold-light);
+    }
+
+    .status-pill.live {
+      background: rgba(0, 245, 212, 0.15);
+      border-color: rgba(0, 245, 212, 0.6);
+      color: var(--aurora-cyan);
+    }
+
+    .camera-viewport {
+      position: relative;
+      width: 100%;
+      height: 132px;
+      border-radius: 9px;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0c1f3d 0%, #030915 100%);
+      border: 1px solid rgba(212, 175, 55, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #webcam-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      opacity: 0.72;
+      display: none;
+    }
+
+    #landmark-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+      pointer-events: none;
+    }
+
+    .camera-placeholder {
+      text-align: center;
+      padding: 10px;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .detected-gesture-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: rgba(2, 8, 20, 0.65);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      font-size: 0.73rem;
+      white-space: nowrap;
+    }
+
+    .detected-gesture-name {
+      color: var(--gold-bright);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* ==================== 左下角形态快捷切换 & 照片墙预览栏 ==================== */
+    .bottom-left-panel {
+      position: absolute;
+      bottom: 26px;
+      left: 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 530px;
+    }
+
+    .mode-switcher {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      padding: 10px 12px;
+    }
+
+    .mode-btn {
+      flex: 1;
+      min-width: 112px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      color: var(--text-main);
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 0.73rem;
+      white-space: nowrap;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.24s ease;
+    }
+
+    .mode-btn span.icon {
+      font-size: 1.08rem;
+    }
+
+    .mode-btn:hover {
+      background: rgba(212, 175, 55, 0.18);
+      border-color: var(--gold-light);
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.35), rgba(212, 175, 55, 0.12));
+      border-color: var(--gold-bright);
+      color: var(--gold-light);
+      box-shadow: 0 0 14px rgba(212, 175, 55, 0.32);
+    }
+
+    .photo-strip-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      font-size: 0.75rem;
+    }
+
+    .photo-counter {
+      color: var(--gold-light);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .photo-nav-btns {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .mini-gold-btn {
+      padding: 5px 11px;
+      border-radius: 6px;
+      background: rgba(212, 175, 55, 0.14);
+      border: 1px solid var(--gold-border);
+      color: var(--gold-light);
+      font-family: inherit;
+      font-size: 0.73rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .mini-gold-btn:hover {
+      background: rgba(212, 175, 55, 0.32);
+      border-color: var(--gold-bright);
+      color: #fff;
+    }
+
+    /* ==================== 右下角手势与键盘操作指引 ==================== */
+    .guide-panel {
+      position: absolute;
+      bottom: 26px;
+      right: 30px;
+      width: 320px;
+      padding: 16px 20px;
+    }
+
+    .guide-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--gold-light);
+      padding-bottom: 9px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.28);
+    }
+
+    .fps-badge {
+      font-family: monospace;
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(0, 245, 212, 0.12);
+      border: 1px solid rgba(0, 245, 212, 0.4);
+      color: var(--aurora-cyan);
+    }
+
+    .guide-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.77rem;
+      color: var(--text-main);
+    }
+
+    .guide-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .guide-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--gold-light);
+      font-weight: 600;
+    }
+
+    .guide-desc {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+    }
+
+    .guide-footer {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(212, 175, 55, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--gold-light);
+    }
+
+    .kbd-tag {
+      padding: 1px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--gold-border-strong);
+      background: rgba(212, 175, 55, 0.18);
+      font-family: 'Cinzel', monospace;
+      font-weight: 700;
+      font-size: 0.7rem;
+      color: #fff;
+    }
+
+    /* 沉浸模式隐藏 UI 后的轻提示浮标 */
+    #immersive-toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 20;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(5, 14, 30, 0.78);
+      border: 1px solid var(--gold-border);
+      color: var(--gold-light);
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.4s ease;
+    }
+
+    #immersive-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 隐藏的文件上传控件 */
+    #photo-upload-input {
+      display: none;
+    }
+
+    /* ==================== 情绪价值弹窗：圣诞暖心信 / 许愿星灯 / 专属链接分享 ==================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 17, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .luxury-modal {
+      position: relative;
+      width: 100%;
+      max-width: 540px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      padding: 26px 28px;
+      border-radius: 18px;
+      background: linear-gradient(155deg, rgba(10, 24, 52, 0.94) 0%, rgba(5, 13, 30, 0.96) 100%);
+      border: 1px solid var(--gold-border-strong);
+      box-shadow:
+        0 24px 70px rgba(0, 0, 0, 0.75),
+        0 0 36px rgba(212, 175, 55, 0.2),
+        inset 0 0 28px rgba(212, 175, 55, 0.08);
+      transform: translateY(16px) scale(0.97);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      color: var(--text-main);
+    }
+
+    .luxury-modal::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .luxury-modal::-webkit-scrollbar-thumb {
+      background: rgba(212, 175, 55, 0.45);
+      border-radius: 999px;
+    }
+
+    /* 定制工坊：照片墙缩略图替换网格 */
+    .photo-manager-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .photo-slot-card {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(212, 175, 55, 0.42);
+      background: rgba(2, 8, 20, 0.75);
+      aspect-ratio: 4 / 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .photo-slot-card img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo-slot-overlay {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 4px 5px;
+      background: linear-gradient(180deg, transparent 0%, rgba(2, 6, 17, 0.9) 45%);
+    }
+
+    .slot-mini-btn {
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(249, 230, 179, 0.65);
+      background: rgba(212, 175, 55, 0.28);
+      color: #fff8e2;
+      font-size: 0.65rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .slot-mini-btn:hover {
+      background: rgba(212, 175, 55, 0.55);
+    }
+
+    .slot-mini-btn.del {
+      border-color: rgba(230, 34, 62, 0.65);
+      background: rgba(230, 34, 62, 0.28);
+    }
+
+    .photo-add-slot {
+      border: 1px dashed rgba(212, 175, 55, 0.6);
+      background: rgba(212, 175, 55, 0.08);
+      color: var(--gold-light);
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      font-size: 0.74rem;
+      transition: all 0.2s ease;
+    }
+
+    .photo-add-slot:hover {
+      background: rgba(212, 175, 55, 0.2);
+      border-color: var(--gold-bright);
+    }
+
+    .compose-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .modal-backdrop.open .luxury-modal {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-close-btn {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--gold-border);
+      background: rgba(212, 175, 55, 0.12);
+      color: var(--gold-light);
+      font-size: 1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .modal-close-btn:hover {
+      background: rgba(212, 175, 55, 0.32);
+      color: #fff;
+    }
+
+    .wax-seal-badge {
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f0485e 0%, #b5152b 65%, #730a18 100%);
+      border: 2px solid #f7df94;
+      box-shadow: 0 4px 18px rgba(217, 32, 56, 0.55), inset 0 0 10px rgba(255, 224, 130, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.45rem;
+    }
+
+    .modal-heading {
+      text-align: center;
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 1.32rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--gold-light);
+      margin-bottom: 6px;
+    }
+
+    .modal-sub {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+      letter-spacing: 0.06em;
+    }
+
+    .letter-paper {
+      padding: 18px 20px;
+      border-radius: 12px;
+      background: rgba(255, 248, 232, 0.06);
+      border: 1px solid rgba(212, 175, 55, 0.34);
+      font-family: 'Noto Serif SC', serif;
+      font-size: 0.96rem;
+      line-height: 1.85;
+      color: #fff7e4;
+      min-height: 118px;
+      white-space: pre-wrap;
+      margin-bottom: 16px;
+    }
+
+    .letter-signature {
+      text-align: right;
+      font-size: 0.86rem;
+      color: var(--gold-light);
+      font-style: italic;
+      margin-bottom: 18px;
+    }
+
+    .modal-form-group {
+      margin-bottom: 12px;
+    }
+
+    .modal-label {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--gold-light);
+      margin-bottom: 5px;
+      letter-spacing: 0.06em;
+    }
+
+    .modal-input, .modal-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(2, 8, 20, 0.78);
+      border: 1px solid var(--gold-border);
+      color: #fff;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 0.86rem;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    .modal-input:focus, .modal-textarea:focus {
+      border-color: var(--gold-bright);
+    }
+
+    .modal-textarea {
+      resize: vertical;
+      min-height: 82px;
+      line-height: 1.6;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .primary-gold-btn {
+      padding: 10px 22px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #e7c058 0%, #c69529 100%);
+      border: 1px solid #fff2bd;
+      color: #120d04;
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      box-shadow: 0 6px 22px rgba(212, 175, 55, 0.42);
+      transition: all 0.25s ease;
+    }
+
+    .primary-gold-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 28px rgba(212, 175, 55, 0.62);
+    }
+
+    /* 主题色板快捷切换丸 */
+    .theme-pills {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(212, 175, 55, 0.18);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .theme-pills > span {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .theme-dot-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.69rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .theme-dot-btn:hover, .theme-dot-btn.active {
+      border-color: var(--gold-bright);
+      background: rgba(212, 175, 55, 0.24);
+      color: #fff;
+    }
+
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* 飘浮许愿星灯弹幕条 */
+    #wish-sky-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .floating-wish-ribbon {
+      position: absolute;
+      left: 50%;
+      bottom: 12%;
+      transform: translateX(-50%);
+      padding: 7px 18px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(212, 175, 55, 0.22), rgba(0, 245, 212, 0.16), rgba(212, 175, 55, 0.22));
+      border: 1px solid rgba(249, 230, 179, 0.65);
+      backdrop-filter: blur(10px);
+      color: #fff8e2;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 0.88rem;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      box-shadow: 0 0 22px rgba(212, 175, 55, 0.35);
+      animation: wishFloatUp 7.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes wishFloatUp {
+      0% { opacity: 0; transform: translate(-50%, 30px) scale(0.88); }
+      12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 0.95; transform: translate(-50%, -62vh) scale(1.02); }
+      100% { opacity: 0; transform: translate(-50%, -74vh) scale(0.95); }
+    }
+
+    /* ==================== 响应式适配（移动端与平板端） ==================== */
+    @media (max-width: 960px) {
+      .brand-header {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: none;
+        padding: 12px 14px;
+      }
+
+      .brand-eyebrow {
+        display: none;
+      }
+
+      .brand-title {
+        font-size: 1.4rem;
+      }
+
+      .brand-subtitle {
+        font-size: 0.82rem;
+        margin-top: 2px;
+      }
+
+      .date-row {
+        margin-top: 6px;
+        padding-top: 6px;
+        font-size: 0.7rem;
+      }
+
+      .blessing-box {
+        margin-top: 8px;
+        padding: 6px 10px;
+      }
+
+      .blessing-text {
+        font-size: 0.88rem;
+      }
+
+      .top-right-panel {
+        position: absolute;
+        top: auto;
+        bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+        left: 12px;
+        right: 12px;
+        align-items: stretch;
+      }
+
+      .action-toolbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        max-width: none;
+        gap: 5px;
+      }
+
+      .gold-btn {
+        justify-content: center;
+        padding: 6px 4px;
+        font-size: 0.66rem;
+        gap: 3px;
+      }
+
+      .camera-card {
+        display: none;
+      }
+
+      .camera-card.camera-open {
+        display: flex;
+        position: fixed;
+        top: 158px;
+        right: 12px;
+        width: 170px;
+        padding: 8px;
+      }
+
+      .camera-viewport {
+        height: 86px;
+      }
+
+      .bottom-left-panel {
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        max-width: none;
+        gap: 6px;
+      }
+
+      .theme-pills {
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 6px;
+        padding-top: 6px;
+      }
+
+      .theme-dot-btn {
+        padding: 2px 7px;
+        font-size: 0.66rem;
+      }
+
+      .mode-switcher {
+        padding: 6px;
+        gap: 5px;
+      }
+
+      .mode-btn {
+        min-width: 0;
+        padding: 6px 4px;
+        font-size: 0.66rem;
+      }
+
+      .photo-strip-panel {
+        padding: 6px 10px;
+        font-size: 0.68rem;
+      }
+
+      .guide-panel {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 0. 优雅极光加载过渡屏（3D 引擎就绪后自动淡出） -->
+  <div id="loading-screen">
+    <div class="loading-star">✨</div>
+    <div class="loading-title">AURORA NOEL</div>
+    <div class="loading-sub" id="loading-status-text">正在点亮 3D 极光圣诞树...</div>
+  </div>
+
+  <!-- 1. Three.js WebGL 3D 渲染画布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 2. 氛围暗角与底部简约雪山剪影 SVG -->
+  <div class="vignette-overlay"></div>
+  <svg class="mountain-silhouette" viewBox="0 0 1440 220" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- 远山深蓝渐变 -->
+      <linearGradient id="distantMountainGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#0b243f" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#030916" stop-opacity="0.96" />
+      </linearGradient>
+      <!-- 近山深邃夜空黑蓝渐变 -->
+      <linearGradient id="frontMountainGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#08182e" />
+        <stop offset="45%" stop-color="#040c1a" />
+        <stop offset="100%" stop-color="#01040a" />
+      </linearGradient>
+      <!-- 极光与月光雪顶边缘高光 -->
+      <linearGradient id="snowRidgeGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#00f5d4" stop-opacity="0.25" />
+        <stop offset="30%" stop-color="#d4af37" stop-opacity="0.45" />
+        <stop offset="55%" stop-color="#80ffdb" stop-opacity="0.55" />
+        <stop offset="80%" stop-color="#d4af37" stop-opacity="0.4" />
+        <stop offset="100%" stop-color="#00bbf9" stop-opacity="0.25" />
+      </linearGradient>
+    </defs>
+
+    <!-- 远层雪山剪影 -->
+    <path d="M0,220 L0,148 L110,92 L215,138 L350,64 L485,134 L610,78 L740,128 L885,54 L1020,122 L1155,68 L1295,126 L1390,88 L1440,115 L1440,220 Z"
+          fill="url(#distantMountainGrad)" />
+
+    <!-- 中近层主雪山剪影 -->
+    <path d="M0,220 L0,168 L85,128 L180,162 L285,96 L395,154 L535,84 L665,152 L785,104 L920,158 L1065,82 L1195,150 L1320,108 L1440,154 L1440,220 Z"
+          fill="url(#frontMountainGrad)" />
+
+    <!-- 雪山背光坡面微弱冰蓝反光面 -->
+    <polygon points="285,96 340,125 310,150 285,138" fill="rgba(160, 235, 255, 0.08)" />
+    <polygon points="535,84 598,118 555,148 535,125" fill="rgba(160, 235, 255, 0.09)" />
+    <polygon points="885,54 955,90 912,124 885,96" fill="rgba(0, 245, 212, 0.07)" />
+    <polygon points="1065,82 1130,116 1090,144 1065,122" fill="rgba(212, 175, 55, 0.08)" />
+
+    <!-- 山脊雪线金色/极光描边 -->
+    <path d="M0,168 L85,128 L180,162 L285,96 L395,154 L535,84 L665,152 L785,104 L920,158 L1065,82 L1195,150 L1320,108 L1440,154"
+          fill="none" stroke="url(#snowRidgeGlow)" stroke-width="1.6" />
+  </svg>
+
+  <!-- 3. 磨砂玻璃 UI 交互层 -->
+  <div id="ui-layer">
+
+    <!-- 左上角：标题、副标题、动态日期与自定义祝福语 -->
+    <header class="brand-header glass-panel">
+      <div class="brand-eyebrow">
+        <span class="dot"></span>
+        <span>CYBER LUXURY CHRISTMAS INSTALLATION</span>
+      </div>
+      <h1 class="brand-title">Aurora Noel</h1>
+      <div class="brand-subtitle">Merry Christmas</div>
+
+      <div class="date-row">
+        <span id="dynamic-date-text">2026.12.25 · WINTER SOLSTICE EDITION</span>
+        <span class="date-badge" id="countdown-badge">🎄 圣诞奇境</span>
+      </div>
+
+      <!-- 自定义祝福语展示与编辑 -->
+      <div class="blessing-box">
+        <span class="blessing-text" id="blessing-display">XXX，圣诞快乐！</span>
+        <button class="blessing-edit-btn" id="edit-blessing-btn" type="button" title="修改自定义祝福语">✎ 定制祝福</button>
+      </div>
+      <div class="blessing-input-row" id="blessing-input-row">
+        <input type="text" id="blessing-input" class="blessing-input" maxlength="36" value="XXX，圣诞快乐！" placeholder="输入专属圣诞祝福语..." />
+        <button class="blessing-edit-btn" id="save-blessing-btn" type="button">保存</button>
+      </div>
+
+      <!-- 奢华圣诞主题配色一键切换 -->
+      <div class="theme-pills">
+        <span>主题:</span>
+        <button class="theme-dot-btn active" data-theme="aurora" type="button"><span class="swatch" style="background:#00f5d4"></span>极光奢金</button>
+        <button class="theme-dot-btn" data-theme="rose" type="button"><span class="swatch" style="background:#ff85a2"></span>玫瑰粉雪</button>
+        <button class="theme-dot-btn" data-theme="emerald" type="button"><span class="swatch" style="background:#148f52"></span>翡翠黑金</button>
+        <button class="theme-dot-btn" data-theme="frost" type="button"><span class="swatch" style="background:#7dd3fc"></span>冰雪奇缘</button>
+      </div>
+
+      <!-- 多种不同风格 3D 圣诞树造型一键变形切换 -->
+      <div class="theme-pills" style="margin-top:6px;padding-top:6px;">
+        <span>树形:</span>
+        <button class="theme-dot-btn tree-style-btn active" data-tree-style="classic" type="button">🎄 经典奢华</button>
+        <button class="theme-dot-btn tree-style-btn" data-tree-style="spiral" type="button">✨ 双螺旋星河</button>
+        <button class="theme-dot-btn tree-style-btn" data-tree-style="tiered" type="button">❄️ 分层雪松</button>
+        <button class="theme-dot-btn tree-style-btn" data-tree-style="crystal" type="button">💎 水晶棱镜</button>
+      </div>
+    </header>
+
+    <!-- 右上角：功能按钮与 MediaPipe 手势识别预览窗 -->
+    <div class="top-right-panel">
+      <div class="action-toolbar">
+        <button class="gold-btn" id="music-toggle-btn" type="button" title="Web Audio 圣诞八音盒（零外部音频）">
+          <span>🎵</span>
+          <span id="music-btn-label">八音盒</span>
+        </button>
+
+        <button class="gold-btn" id="open-wish-btn" type="button" title="放飞 3D 金色许愿星灯">
+          <span>🌠</span>
+          <span>许愿星灯</span>
+        </button>
+
+        <button class="gold-btn" id="open-letter-btn" type="button" title="拆开专属圣诞信 / 定制圣诞树与照片">
+          <span>🎁</span>
+          <span>定制·分享</span>
+        </button>
+
+        <button class="gold-btn" id="upload-photo-btn" type="button">
+          <span>🖼️</span>
+          <span>更换照片</span>
+        </button>
+        <input type="file" id="photo-upload-input" multiple accept="image/*" />
+        <input type="file" id="single-slot-replace-input" accept="image/*" style="display:none;" />
+
+        <button class="gold-btn" id="postcard-btn" type="button" title="一键保存高清圣诞纪念明信片">
+          <span>📸</span>
+          <span>明信片</span>
+        </button>
+
+        <button class="gold-btn" id="toggle-camera-btn" type="button">
+          <span>✋</span>
+          <span id="camera-btn-label">手势识别</span>
+        </button>
+
+        <button class="gold-btn" id="demo-gesture-btn" type="button" title="无需摄像头自动演示手势交互">
+          <span>✨</span>
+          <span id="demo-btn-label">巡礼演示</span>
+        </button>
+
+        <button class="gold-btn" id="hide-ui-btn" type="button" title="快捷键 H">
+          <span>👁️</span>
+          <span>沉浸(H)</span>
+        </button>
+      </div>
+
+      <!-- MediaPipe 实时手部骨骼与手势状态卡片 -->
+      <div class="camera-card glass-panel">
+        <div class="camera-card-header">
+          <span>MEDIAPIPE HANDS</span>
+          <span class="status-pill" id="gesture-status-pill">待机 · 鼠标/触控</span>
+        </div>
+        <div class="camera-viewport">
+          <video id="webcam-video" playsinline muted></video>
+          <canvas id="landmark-canvas" width="240" height="132"></canvas>
+          <div class="camera-placeholder" id="camera-placeholder">
+            点击上方「开启手势识别」<br/>或使用下方按钮 / 鼠标交互
+          </div>
+        </div>
+        <div class="detected-gesture-bar">
+          <span>当前状态:</span>
+          <span class="detected-gesture-name" id="current-gesture-label">🎆 烟花 · 爆炸式散开</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 左下角：手势形态一键体验 & 照片墙切换器 -->
+    <div class="bottom-left-panel">
+      <div class="mode-switcher glass-panel">
+        <button class="mode-btn" data-mode="TREE" type="button">
+          <span class="icon">✊</span>
+          <span>握拳 · 圣诞树</span>
+        </button>
+        <button class="mode-btn" data-mode="NEBULA" type="button">
+          <span class="icon">🖐️</span>
+          <span>张掌 · 星云散开</span>
+        </button>
+        <button class="mode-btn" data-mode="PHOTO_FOCUS" type="button">
+          <span class="icon">🤏</span>
+          <span>捏合 · 聚焦照片</span>
+        </button>
+        <button class="mode-btn active" data-mode="FIREWORK" type="button">
+          <span class="icon">🎆</span>
+          <span>烟花 · 璀璨爆发</span>
+        </button>
+      </div>
+
+      <div class="photo-strip-panel glass-panel">
+        <span class="photo-counter" id="photo-counter-text">金色相框照片墙：6 张珍藏记忆 (可点击 3D 相框聚焦)</span>
+        <div class="photo-nav-btns">
+          <button class="mini-gold-btn" id="prev-photo-btn" type="button">◀ 上一张</button>
+          <button class="mini-gold-btn" id="next-photo-btn" type="button">下一张 ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右下角：操作指引面板 -->
+    <aside class="guide-panel glass-panel">
+      <div class="guide-title">
+        <span>GESTURE &amp; CONTROLS</span>
+        <span class="fps-badge" id="fps-counter">60 FPS</span>
+      </div>
+      <ul class="guide-list">
+        <li class="guide-item">
+          <span class="guide-key">✊ 握拳手势 / 键 1</span>
+          <span class="guide-desc">粒子螺旋汇聚 3D 圣诞树</span>
+        </li>
+        <li class="guide-item">
+          <span class="guide-key">🖐️ 张开手掌 / 键 2</span>
+          <span class="guide-desc">炸开成星云散落圣诞元素</span>
+        </li>
+        <li class="guide-item">
+          <span class="guide-key">🤏 捏合手势 / 键 3</span>
+          <span class="guide-desc">聚焦金色相框与上传照片</span>
+        </li>
+        <li class="guide-item">
+          <span class="guide-key">👋 手部/鼠标移动</span>
+          <span class="guide-desc">3D 场景跟随手部位置旋转</span>
+        </li>
+        <li class="guide-item">
+          <span class="guide-key">🎆 烟花盛典 / 键 4</span>
+          <span class="guide-desc">重现初始烟花爆炸散开动画</span>
+        </li>
+      </ul>
+      <div class="guide-footer">
+        <span>按 <span class="kbd-tag">H</span> 键隐藏所有 UI 获得沉浸体验</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 飘浮许愿星灯祝福条层 -->
+  <div id="wish-sky-layer"></div>
+
+  <!-- 隐藏 UI 时的浮动提醒 -->
+  <div id="immersive-toast">已进入极光沉浸模式 · 按 [H] 键恢复界面</div>
+
+  <!-- 弹窗 1：浪漫圣诞手写信 & 一键生成专属分享链接 -->
+  <div class="modal-backdrop" id="letter-modal">
+    <div class="luxury-modal">
+      <button class="modal-close-btn" id="close-letter-modal" type="button">✕</button>
+      <div class="wax-seal-badge">🎄</div>
+      <h2 class="modal-heading" id="letter-modal-title">致 XXX 的圣诞信</h2>
+      <p class="modal-sub">AURORA NOEL · EXCLUSIVE CHRISTMAS LETTER</p>
+
+      <!-- 阅读模式 -->
+      <div id="letter-read-view">
+        <div class="letter-paper" id="letter-body-display"></div>
+        <div class="letter-signature" id="letter-from-display">—— 祝你圣诞快乐的圣诞老人</div>
+        <div class="modal-actions">
+          <button class="primary-gold-btn" id="light-tree-with-music-btn" type="button">✨ 点亮圣诞树并奏响音乐</button>
+          <button class="gold-btn" id="switch-to-compose-btn" type="button">✍️ 写一封送给 TA</button>
+        </div>
+      </div>
+
+      <!-- 定制并生成专属分享链接模式（一站式定制：圣诞树造型 + 主题 + 可更换默认照片 + 祝福信） -->
+      <div id="letter-compose-view" style="display:none;">
+        <div class="modal-form-group">
+          <label class="modal-label">1. 选择 3D 圣诞树造型（实时变形预览）</label>
+          <div class="compose-chip-row">
+            <button class="theme-dot-btn tree-style-btn active" data-tree-style="classic" type="button">🎄 经典奢华</button>
+            <button class="theme-dot-btn tree-style-btn" data-tree-style="spiral" type="button">✨ 双螺旋星河</button>
+            <button class="theme-dot-btn tree-style-btn" data-tree-style="tiered" type="button">❄️ 分层雪松</button>
+            <button class="theme-dot-btn tree-style-btn" data-tree-style="crystal" type="button">💎 水晶棱镜</button>
+          </div>
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-label">2. 选择极光氛围主题</label>
+          <div class="compose-chip-row">
+            <button class="theme-dot-btn active" data-theme="aurora" type="button"><span class="swatch" style="background:#00f5d4"></span>极光奢金</button>
+            <button class="theme-dot-btn" data-theme="rose" type="button"><span class="swatch" style="background:#ff85a2"></span>玫瑰粉雪</button>
+            <button class="theme-dot-btn" data-theme="emerald" type="button"><span class="swatch" style="background:#148f52"></span>翡翠黑金</button>
+            <button class="theme-dot-btn" data-theme="frost" type="button"><span class="swatch" style="background:#7dd3fc"></span>冰雪奇缘</button>
+          </div>
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-label">3. 定制照片墙（默认 6 张均可逐张点击「更换」为你的照片）</label>
+          <div class="photo-manager-grid" id="compose-photo-grid"></div>
+        </div>
+
+        <div class="modal-form-group">
+          <label class="modal-label">4. 收件人昵称与专属祝福短句</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" class="modal-input" id="compose-to-input" maxlength="20" value="XXX" placeholder="收件人昵称" style="width:36%;" />
+            <input type="text" class="modal-input" id="compose-blessing-input" maxlength="36" value="XXX，圣诞快乐！" placeholder="专属圣诞祝福短句" style="flex:1;" />
+          </div>
+        </div>
+        <div class="modal-form-group">
+          <label class="modal-label">5. 暖心圣诞手写信与你的署名</label>
+          <textarea class="modal-textarea" id="compose-letter-input" maxlength="240" placeholder="写下你想对 TA 说的话...">在这个极光漫天的冬夜，把这棵由星辰、礼盒与温暖回忆汇聚的圣诞树送给你。
+愿你眼里的星光永远清澈，愿所有美好与温柔都如期而至，圣诞快乐，平安喜乐！</textarea>
+          <input type="text" class="modal-input" id="compose-from-input" maxlength="24" value="一直陪着你的人" placeholder="你的署名" style="margin-top:6px;" />
+        </div>
+        <div class="modal-actions">
+          <button class="primary-gold-btn" id="export-portable-html-btn" type="button">📦 导出专属单文件 HTML（发微信/QQ直接打开）</button>
+          <button class="gold-btn" id="copy-share-link-btn" type="button">🔗 复制网页链接</button>
+          <button class="gold-btn" id="back-to-read-btn" type="button">返回信件</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：放飞 3D 圣诞许愿星灯 -->
+  <div class="modal-backdrop" id="wish-modal">
+    <div class="luxury-modal" style="max-width:420px;">
+      <button class="modal-close-btn" id="close-wish-modal" type="button">✕</button>
+      <div class="wax-seal-badge" style="background:radial-gradient(circle at 35% 35%, #ffe680 0%, #c9921c 70%, #7a5408 100%);">🌠</div>
+      <h2 class="modal-heading">放飞圣诞许愿星灯</h2>
+      <p class="modal-sub">写下心愿，它将化作金色流光螺旋升向树顶星</p>
+      <div class="modal-form-group">
+        <input type="text" class="modal-input" id="wish-text-input" maxlength="40" placeholder="例如：希望明年一起去冰岛看极光 ✨" />
+      </div>
+      <div class="modal-actions">
+        <button class="primary-gold-btn" id="launch-wish-btn" type="button">✨ 放飞许愿星</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 核心 3D 渲染、粒子系统与 MediaPipe 手势识别脚本 ==================== -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /* ============================================================================
+     * 一、全局配置与常量定义
+     * ============================================================================ */
+    const CONFIG = {
+      // 严格遵循需求：1500 个主体粒子 + 2500 个尘埃粒子
+      MAIN_PARTICLE_COUNT: 1500,
+      DUST_PARTICLE_COUNT: 2500,
+
+      // 1500个主体粒子的形态分布（总计 450 + 360 + 210 + 480 = 1500）
+      GIFT_BOX_COUNT: 450,      // 3D 礼物盒（带动态金色十字丝带纹理）
+      BAUBLE_COUNT: 360,        // 3D 圣诞球（高反射金属球）
+      CANDY_CANE_COUNT: 210,    // 3D 糖果棍（红白螺旋条纹弯钩）
+      GLOW_ORB_COUNT: 480,      // 发光圆点粒子球
+
+      // 圣诞树几何尺寸
+      TREE_HEIGHT: 23.0,
+      TREE_BASE_RADIUS: 8.8,
+      TREE_Y_OFFSET: -10.2,
+
+      // 赛博圣诞奢华配色：红、绿、香槟金、珍珠白
+      PALETTE: [
+        new THREE.Color('#e6223e'), // 圣诞奢华红
+        new THREE.Color('#148f52'), // 圣诞祖母绿
+        new THREE.Color('#eab949'), // 香槟暖金
+        new THREE.Color('#f7f4eb'), // 璀璨珍珠白
+        new THREE.Color('#ffd700'), // 皇室亮金
+      ]
+    };
+
+    // 交互状态枚举
+    const MODES = {
+      FIREWORK: 'FIREWORK',         // 初始烟花爆炸式散开
+      TREE: 'TREE',                 // 握拳：螺旋汇聚 3D 圣诞树
+      NEBULA: 'NEBULA',             // 张开手掌：星云炸开散落元素
+      PHOTO_FOCUS: 'PHOTO_FOCUS'    // 捏合手势：聚焦金色相框照片
+    };
+
+    const APP_STATE = {
+      mode: MODES.FIREWORK,         // 启动初始为烟花爆炸式散开
+      fireworkTimer: 0,
+      fireworkDuration: 3.1,        // 初始烟花绽放后自动螺旋汇聚成圣诞树
+      autoTransitionToTree: true,
+
+      // 手部/鼠标控制的场景旋转目标值
+      targetSceneRotY: 0,
+      targetSceneRotX: 0.04,
+      currentSceneRotY: 0,
+      currentSceneRotX: 0.04,
+
+      // 照片墙状态
+      activePhotoIndex: 0,
+      photoFrames: [],              // 存放 3D 金色相框 Mesh 对象
+
+      // 手势识别状态
+      cameraActive: false,
+      demoGestureActive: false,
+      demoTimer: 0,
+      lastPinchTriggeredAt: 0,
+      uiHidden: false,
+
+      // 相机滚轮缩放、主题与圣诞树造型状态
+      targetCameraZ: 36,
+      currentTheme: 'aurora',
+      currentTreeStyle: 'classic',
+
+      // 专属圣诞信与分享数据
+      letterTo: 'XXX',
+      letterFrom: '一直陪着你的人',
+      letterBody: '在这个极光漫天的冬夜，把这棵由星辰、礼盒与温暖回忆汇聚的圣诞树送给你。\n愿你眼里的星光永远清澈，愿所有美好与温柔都如期而至，圣诞快乐，平安喜乐！',
+      photoSlots: [],               // 统一管理可更换的默认照片与新增上传照片
+      replacingSlotIndex: -1        // 当前正在逐张更换的照片槽位索引
+    };
+
+    const IS_MOBILE = window.innerWidth <= 768 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+    if (IS_MOBILE) {
+      APP_STATE.targetCameraZ = 56;
+    }
+
+    // 四大奢华主题色板配置（借鉴 GitHub 高星开源圣诞树项目）
+    const THEMES = {
+      aurora: {
+        name: '极光奢金',
+        skyTop: new THREE.Color(0.003, 0.009, 0.028),
+        skyMid: new THREE.Color(0.011, 0.036, 0.088),
+        skyHor: new THREE.Color(0.018, 0.064, 0.128),
+        auroraA: new THREE.Color(0.02, 0.52, 0.82),
+        auroraB: new THREE.Color(0.0, 0.85, 0.66),
+        fogHex: 0x020611,
+        garlandHex: 0xffd76e,
+        palette: ['#e6223e', '#148f52', '#eab949', '#f7f4eb', '#ffd700']
+      },
+      rose: {
+        name: '玫瑰粉雪',
+        skyTop: new THREE.Color(0.028, 0.008, 0.038),
+        skyMid: new THREE.Color(0.082, 0.022, 0.095),
+        skyHor: new THREE.Color(0.145, 0.042, 0.125),
+        auroraA: new THREE.Color(0.88, 0.32, 0.62),
+        auroraB: new THREE.Color(0.98, 0.68, 0.78),
+        fogHex: 0x100414,
+        garlandHex: 0xffb3c6,
+        palette: ['#ff6b9d', '#ffd1dc', '#f4c27f', '#fff0f5', '#e8a0bf']
+      },
+      emerald: {
+        name: '翡翠黑金',
+        skyTop: new THREE.Color(0.002, 0.012, 0.009),
+        skyMid: new THREE.Color(0.006, 0.038, 0.026),
+        skyHor: new THREE.Color(0.012, 0.072, 0.045),
+        auroraA: new THREE.Color(0.05, 0.62, 0.38),
+        auroraB: new THREE.Color(0.85, 0.68, 0.22),
+        fogHex: 0x020a07,
+        garlandHex: 0xf7cf58,
+        palette: ['#0f7a43', '#eab949', '#ffd700', '#1fa660', '#fff4cc']
+      },
+      frost: {
+        name: '冰雪奇缘',
+        skyTop: new THREE.Color(0.004, 0.014, 0.038),
+        skyMid: new THREE.Color(0.016, 0.056, 0.125),
+        skyHor: new THREE.Color(0.035, 0.115, 0.215),
+        auroraA: new THREE.Color(0.25, 0.78, 0.98),
+        auroraB: new THREE.Color(0.75, 0.95, 1.0),
+        fogHex: 0x030c1c,
+        garlandHex: 0xa5f3fc,
+        palette: ['#7dd3fc', '#e0f2fe', '#ffffff', '#38bdf8', '#fde68a']
+      }
+    };
+
+    /* ============================================================================
+     * 二、动态日期与自定义祝福语 UI 逻辑
+     * ============================================================================ */
+    function initHeaderAndBlessingUI() {
+      const dateEl = document.getElementById('dynamic-date-text');
+      const countdownEl = document.getElementById('countdown-badge');
+
+      function updateDateDisplay() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        const weekDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        dateEl.textContent = `${year}.${month}.${day} ${weekDays[now.getDay()]} · ${hours}:${minutes}:${seconds}`;
+
+        // 计算距离今年或明年圣诞节天数
+        let xmas = new Date(year, 11, 25);
+        if (now > new Date(year, 11, 25, 23, 59, 59)) {
+          xmas = new Date(year + 1, 11, 25);
+        }
+        const diffDays = Math.ceil((xmas - now) / (1000 * 60 * 60 * 24));
+        if (month === '12' && day === '25') {
+          countdownEl.textContent = '🎄 TODAY IS CHRISTMAS!';
+        } else {
+          countdownEl.textContent = `🎄 距圣诞 ${diffDays} 天`;
+        }
+      }
+
+      updateDateDisplay();
+      setInterval(updateDateDisplay, 1000);
+
+      // 自定义祝福语交互
+      const editBtn = document.getElementById('edit-blessing-btn');
+      const saveBtn = document.getElementById('save-blessing-btn');
+      const inputRow = document.getElementById('blessing-input-row');
+      const inputEl = document.getElementById('blessing-input');
+      const displayEl = document.getElementById('blessing-display');
+
+      editBtn.addEventListener('click', () => {
+        inputRow.classList.toggle('active');
+        if (inputRow.classList.contains('active')) {
+          inputEl.focus();
+          inputEl.select();
+        }
+      });
+
+      function saveBlessing() {
+        const val = inputEl.value.trim() || 'XXX，圣诞快乐！';
+        displayEl.textContent = val;
+        inputRow.classList.remove('active');
+        // 同步更新照片墙第一张纪念卡上的祝福语
+        if (typeof updateCustomBlessingPhoto === 'function') {
+          updateCustomBlessingPhoto(val);
+        }
+      }
+
+      saveBtn.addEventListener('click', saveBlessing);
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveBlessing();
+      });
+    }
+
+    /* ============================================================================
+     * 三、HTML5 Canvas 程序化动态纹理生成器（不依赖任何外部图片）
+     * ============================================================================ */
+
+    /**
+     * 1. 动态金色十字丝带礼物盒纹理 (Dynamic Golden Cross-Ribbon Gift Box Texture)
+     * - giftWrapTexture: 包装纸底纹（与红/绿/金/白实例颜色相乘）
+     * - giftRibbonEmissiveTexture: 纯正动态金色十字丝带自发光贴图（不被实例色染脏，始终闪耀纯正香槟金）
+     */
+    function createGiftWrapTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const w = 256, h = 256;
+
+      ctx.fillStyle = '#e8e8e8';
+      ctx.fillRect(0, 0, w, h);
+
+      // 细微斜纹底纹增加奢华包装纸质感
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 2;
+      for (let i = -w; i < w * 2; i += 20) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + h, h);
+        ctx.stroke();
+      }
+
+      // 边缘微暗角让礼物盒棱角立体分明
+      const edgeGrad = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.72);
+      edgeGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      edgeGrad.addColorStop(1, 'rgba(0,0,0,0.34)');
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 在丝带覆盖区域预留暗底，突出纯正金色丝带对比度
+      const ribbonWidth = 42;
+      const center = w / 2;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(center - ribbonWidth / 2 - 3, 0, ribbonWidth + 6, h);
+      ctx.fillRect(0, center - ribbonWidth / 2 - 3, w, ribbonWidth + 6);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const giftWrapTexture = createGiftWrapTexture();
+
+    const giftRibbonCanvas = document.createElement('canvas');
+    giftRibbonCanvas.width = 256;
+    giftRibbonCanvas.height = 256;
+    const giftRibbonCtx = giftRibbonCanvas.getContext('2d');
+    const giftRibbonTexture = new THREE.CanvasTexture(giftRibbonCanvas);
+    giftRibbonTexture.colorSpace = THREE.SRGBColorSpace;
+
+    function updateDynamicGiftBoxTexture(elapsedTime) {
+      const ctx = giftRibbonCtx;
+      const w = 256, h = 256;
+
+      // 黑色背景（自发光贴图中黑色表示不自发光）
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      // 动态香槟金流光渐变
+      const shimmerOffset = (Math.sin(elapsedTime * 2.2) * 0.5 + 0.5) * w;
+      const goldGrad = ctx.createLinearGradient(shimmerOffset - 110, 0, shimmerOffset + 110, h);
+      goldGrad.addColorStop(0, '#9c7118');
+      goldGrad.addColorStop(0.35, '#e8be52');
+      goldGrad.addColorStop(0.5, '#fff6cc');
+      goldGrad.addColorStop(0.65, '#e6b847');
+      goldGrad.addColorStop(1, '#8f6512');
+
+      // 绘制纯正金色十字丝带（水平与垂直丝带）
+      const ribbonWidth = 38;
+      const center = w / 2;
+
+      ctx.fillStyle = goldGrad;
+      ctx.fillRect(center - ribbonWidth / 2, 0, ribbonWidth, h);
+      ctx.fillRect(0, center - ribbonWidth / 2, w, ribbonWidth);
+
+      // 丝带两侧精致压边金线
+      ctx.strokeStyle = '#fffae0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(center - ribbonWidth / 2 + 4, 0, ribbonWidth - 8, h);
+      ctx.strokeRect(0, center - ribbonWidth / 2 + 4, w, ribbonWidth - 8);
+
+      // 十字中心动态旋转星芒花结
+      ctx.save();
+      ctx.translate(center, center);
+      ctx.rotate(elapsedTime * 0.55);
+      ctx.fillStyle = '#fff0b3';
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.ellipse(15, 0, 13, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
+      giftRibbonTexture.needsUpdate = true;
+    }
+
+    /**
+     * 2. 糖果棍红白金螺旋条纹纹理 (Candy Cane Spiral Texture)
+     */
+    function createCandyCaneTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#fbf8f3';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // 绘制斜向红金糖果条纹
+      ctx.save();
+      for (let i = -256; i < 512; i += 64) {
+        // 圣诞红主条纹
+        ctx.fillStyle = '#d91e36';
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + 28, 0);
+        ctx.lineTo(i + 28 + 256, 256);
+        ctx.lineTo(i + 256, 256);
+        ctx.closePath();
+        ctx.fill();
+
+        // 香槟金细装饰线
+        ctx.fillStyle = '#e5bd52';
+        ctx.beginPath();
+        ctx.moveTo(i + 32, 0);
+        ctx.lineTo(i + 38, 0);
+        ctx.lineTo(i + 38 + 256, 256);
+        ctx.lineTo(i + 32 + 256, 256);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 6);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * 3. 发光圆点与星尘粒子辉光纹理 (Radial Glow Particle Sprite Texture)
+     */
+    function createGlowDotTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      const cx = 64, cy = 64;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 62);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.18, 'rgba(255, 244, 200, 0.92)');
+      grad.addColorStop(0.45, 'rgba(235, 185, 78, 0.45)');
+      grad.addColorStop(0.75, 'rgba(212, 175, 55, 0.12)');
+      grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+
+      // 十字星芒高光
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 42, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 2.2, 42, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * 4. 奢华金色相框包裹的照片 Canvas 纹理生成器
+     * 自动为任何用户上传的照片或内置纪念卡绘制精致的巴洛克金色镶边与铭牌
+     */
+    function createFramedPhotoTexture(imageSource, titleText = 'AURORA NOEL', subtitleText = 'Merry Christmas') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 640;
+      const ctx = canvas.getContext('2d');
+
+      // 1. 外层香槟金金属拉丝边框
+      const frameGrad = ctx.createLinearGradient(0, 0, 512, 640);
+      frameGrad.addColorStop(0.0, '#9e7519');
+      frameGrad.addColorStop(0.25, '#f7df94');
+      frameGrad.addColorStop(0.5, '#c99c33');
+      frameGrad.addColorStop(0.75, '#fff1be');
+      frameGrad.addColorStop(1.0, '#8f6814');
+      ctx.fillStyle = frameGrad;
+      ctx.fillRect(0, 0, 512, 640);
+
+      // 2. 深蓝丝绒内衬卡纸
+      ctx.fillStyle = '#071326';
+      ctx.fillRect(22, 22, 468, 596);
+
+      // 内层金色双细线雕花框
+      ctx.strokeStyle = '#f2d177';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(30, 30, 452, 580);
+      ctx.strokeStyle = 'rgba(242, 209, 119, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(36, 36, 440, 568);
+
+      // 四角古典金色花饰
+      const corners = [[38, 38], [474, 38], [38, 602], [474, 602]];
+      ctx.fillStyle = '#f7df94';
+      corners.forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 3. 照片主画面区域 (412 x 448)
+      const imgX = 50, imgY = 52, imgW = 412, imgH = 448;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(imgX, imgY, imgW, imgH);
+      ctx.clip();
+
+      if (typeof imageSource === 'function') {
+        // 使用自定义 Canvas 绘图函数绘制默认节日记忆插画
+        imageSource(ctx, imgX, imgY, imgW, imgH);
+      } else if (imageSource) {
+        // 绘制用户上传的图片（居中裁剪 object-fit: cover）
+        const iw = imageSource.width || imgW;
+        const ih = imageSource.height || imgH;
+        const scale = Math.max(imgW / iw, imgH / ih);
+        const sw = iw * scale;
+        const sh = ih * scale;
+        const dx = imgX + (imgW - sw) / 2;
+        const dy = imgY + (imgH - sh) / 2;
+        ctx.drawImage(imageSource, dx, dy, sw, sh);
+      }
+      ctx.restore();
+
+      // 照片四周内嵌金边
+      ctx.strokeStyle = '#eab949';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(imgX, imgY, imgW, imgH);
+
+      // 4. 底部金色铭牌文字
+      ctx.fillStyle = '#f8e3a1';
+      ctx.font = 'bold 26px "Cinzel", "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(titleText, 256, 544);
+
+      ctx.fillStyle = 'rgba(247, 242, 231, 0.82)';
+      ctx.font = '18px "Noto Serif SC", "Cinzel", serif';
+      ctx.fillText(subtitleText, 256, 578);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * 5. 生成默认内置的 6 张赛博圣诞主题纪念画卡（未上传照片前即可体验完整照片墙与捏合聚焦）
+     */
+    function generateDefaultArtCards() {
+      const cards = [
+        {
+          title: 'AURORA NOEL',
+          subtitle: 'XXX，圣诞快乐！',
+          draw: (ctx, x, y, w, h) => {
+            const g = ctx.createLinearGradient(x, y, x, y + h);
+            g.addColorStop(0, '#040d21');
+            g.addColorStop(0.5, '#092c4c');
+            g.addColorStop(1, '#123d52');
+            ctx.fillStyle = g;
+            ctx.fillRect(x, y, w, h);
+
+            // 极光丝带
+            const ag = ctx.createLinearGradient(x, y + 60, x + w, y + 200);
+            ag.addColorStop(0, 'rgba(0, 245, 212, 0.05)');
+            ag.addColorStop(0.5, 'rgba(0, 245, 212, 0.55)');
+            ag.addColorStop(1, 'rgba(212, 175, 55, 0.15)');
+            ctx.fillStyle = ag;
+            ctx.beginPath();
+            ctx.moveTo(x, y + 140);
+            ctx.bezierCurveTo(x + 140, y + 40, x + 260, y + 220, x + w, y + 110);
+            ctx.lineTo(x + w, y + 210);
+            ctx.bezierCurveTo(x + 260, y + 300, x + 140, y + 130, x, y + 220);
+            ctx.closePath();
+            ctx.fill();
+
+            // 金色圣诞树剪影
+            ctx.fillStyle = '#f3ca62';
+            for (let layer = 0; layer < 4; layer++) {
+              const ty = y + 135 + layer * 56;
+              const tw = 45 + layer * 38;
+              ctx.beginPath();
+              ctx.moveTo(x + w / 2, ty - 42);
+              ctx.lineTo(x + w / 2 - tw, ty + 35);
+              ctx.lineTo(x + w / 2 + tw, ty + 35);
+              ctx.closePath();
+              ctx.fill();
+            }
+            // 树顶星
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x + w / 2, y + 90, 12, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+        {
+          title: 'GOLDEN STARLIGHT',
+          subtitle: '星河璀璨 · 岁岁平安',
+          draw: (ctx, x, y, w, h) => {
+            const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 20, x + w / 2, y + h / 2, 260);
+            g.addColorStop(0, '#4a1222');
+            g.addColorStop(0.6, '#1c0913');
+            g.addColorStop(1, '#08040a');
+            ctx.fillStyle = g;
+            ctx.fillRect(x, y, w, h);
+
+            // 漫天金色星辰与礼盒图案
+            ctx.strokeStyle = '#f5d173';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(x + w / 2, y + h / 2, 110, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#e6223e';
+            ctx.fillRect(x + w / 2 - 55, y + h / 2 - 45, 110, 100);
+            ctx.fillStyle = '#f7df94';
+            ctx.fillRect(x + w / 2 - 12, y + h / 2 - 45, 24, 100);
+            ctx.fillRect(x + w / 2 - 55, y + h / 2 - 6, 110, 22);
+          }
+        },
+        {
+          title: 'EMERALD WISH',
+          subtitle: '极光许愿 · 万事胜意',
+          draw: (ctx, x, y, w, h) => {
+            const g = ctx.createLinearGradient(x, y, x + w, y + h);
+            g.addColorStop(0, '#04241c');
+            g.addColorStop(0.5, '#0b4a38');
+            g.addColorStop(1, '#051923');
+            ctx.fillStyle = g;
+            ctx.fillRect(x, y, w, h);
+
+            // 金色麋鹿与雪花花环
+            ctx.strokeStyle = '#f9e39e';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(x + w / 2, y + h / 2, 125, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let i = 0; i < 16; i++) {
+              const a = (i / 16) * Math.PI * 2;
+              const rx = x + w / 2 + Math.cos(a) * 125;
+              const ry = y + h / 2 + Math.sin(a) * 125;
+              ctx.fillStyle = i % 2 === 0 ? '#e6223e' : '#ffd700';
+              ctx.beginPath();
+              ctx.arc(rx, ry, 9, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            ctx.fillStyle = '#fff5cf';
+            ctx.font = 'bold 42px "Cinzel", serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('NOEL', x + w / 2, y + h / 2 + 15);
+          }
+        },
+        {
+          title: 'SNOWY PEAK',
+          subtitle: '雪山极夜 · 浪漫冬日',
+          draw: (ctx, x, y, w, h) => {
+            const g = ctx.createLinearGradient(x, y, x, y + h);
+            g.addColorStop(0, '#030b1a');
+            g.addColorStop(0.65, '#0e294b');
+            g.addColorStop(1, '#1d4c6b');
+            ctx.fillStyle = g;
+            ctx.fillRect(x, y, w, h);
+
+            // 满月
+            ctx.fillStyle = '#fff5d1';
+            ctx.beginPath();
+            ctx.arc(x + w * 0.72, y + 110, 42, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 雪山
+            ctx.fillStyle = '#07172b';
+            ctx.beginPath();
+            ctx.moveTo(x, y + h);
+            ctx.lineTo(x + 120, y + 220);
+            ctx.lineTo(x + 250, y + 320);
+            ctx.lineTo(x + 335, y + 190);
+            ctx.lineTo(x + w, y + h);
+            ctx.closePath();
+            ctx.fill();
+          }
+        },
+        {
+          title: 'CANDY WONDERLAND',
+          subtitle: '甜蜜圣诞 · 喜乐常伴',
+          draw: (ctx, x, y, w, h) => {
+            ctx.fillStyle = '#1b0c1a';
+            ctx.fillRect(x, y, w, h);
+            for (let i = 0; i < 28; i++) {
+              ctx.fillStyle = i % 3 === 0 ? '#e6223e' : (i % 3 === 1 ? '#eab949' : '#148f52');
+              const cx = x + 40 + ((i * 73) % (w - 80));
+              const cy = y + 40 + ((i * 97) % (h - 80));
+              ctx.beginPath();
+              ctx.arc(cx, cy, 10 + (i % 4) * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = '#fff3ca';
+            ctx.font = 'bold 34px "Cinzel", serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('2026 XMAS', x + w / 2, y + h / 2 + 12);
+          }
+        },
+        {
+          title: 'CYBER SYMPHONY',
+          subtitle: '流光溢彩 · 梦想成真',
+          draw: (ctx, x, y, w, h) => {
+            const g = ctx.createLinearGradient(x, y, x + w, y + h);
+            g.addColorStop(0, '#041226');
+            g.addColorStop(0.5, '#0a2e46');
+            g.addColorStop(1, '#261838');
+            ctx.fillStyle = g;
+            ctx.fillRect(x, y, w, h);
+
+            ctx.strokeStyle = '#00f5d4';
+            ctx.lineWidth = 2.5;
+            for (let r = 30; r <= 150; r += 30) {
+              ctx.beginPath();
+              ctx.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+      ];
+      return cards;
+    }
+
+    /* ============================================================================
+     * 四、Three.js 核心场景、相机、RoomEnvironment 与 UnrealBloomPass 初始化
+     * ============================================================================ */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    // 黑色/深蓝黑指数雾效：让远处物体自然消隐
+    scene.fog = new THREE.FogExp2(0x020611, 0.0135);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 260);
+    camera.position.set(0, IS_MOBILE ? 4.2 : 1.5, APP_STATE.targetCameraZ);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !IS_MOBILE,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_MOBILE ? 1.5 : 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    container.appendChild(renderer.domElement);
+
+    // 使用 RoomEnvironment 增强金属材质反射效果
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnvTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = roomEnvTexture;
+
+    // 后期辉光处理：RenderPass + UnrealBloomPass（精细调优，避免局部过曝发白）
+    const renderScene = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.72, // strength 辉光强度
+      0.45, // radius 辉光扩散半径
+      0.80  // threshold 辉光阈值（精准点亮树顶星与高光丝带，保留糖果棍和圣诞球细节）
+    );
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(renderScene);
+    composer.addPass(bloomPass);
+
+    // 场景主旋转组（跟随手部位置旋转）
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // 灯光系统：配合 RoomEnvironment 打造奢华金属高光
+    const ambientLight = new THREE.AmbientLight(0x182b49, 0.9);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffe8a3, 2.2);
+    keyLight.position.set(14, 24, 18);
+    scene.add(keyLight);
+
+    const auroraRimLight = new THREE.DirectionalLight(0x00f5d4, 1.3);
+    auroraRimLight.position.set(-18, 15, -14);
+    scene.add(auroraRimLight);
+
+    const treeCoreLight = new THREE.PointLight(0xffb703, 4.5, 35);
+    treeCoreLight.position.set(0, 1.0, 0);
+    worldGroup.add(treeCoreLight);
+
+    /* ============================================================================
+     * 五、深蓝渐变夜空与流动蓝绿色极光 Shader 天穹 (Aurora Borealis Sky Dome)
+     * ============================================================================ */
+    const auroraSkyGeo = new THREE.SphereGeometry(140, 48, 32);
+    const auroraSkyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false, // 背景天穹不受前景黑雾遮挡，从而清晰展现极光与深蓝夜空
+      uniforms: {
+        uTime: { value: 0 },
+        uSkyTop: { value: THEMES.aurora.skyTop.clone() },
+        uSkyMid: { value: THEMES.aurora.skyMid.clone() },
+        uSkyHor: { value: THEMES.aurora.skyHor.clone() },
+        uAuroraA: { value: THEMES.aurora.auroraA.clone() },
+        uAuroraB: { value: THEMES.aurora.auroraB.clone() }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPos = normalize(worldPosition.xyz);
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSkyTop;
+        uniform vec3 uSkyMid;
+        uniform vec3 uSkyHor;
+        uniform vec3 uAuroraA;
+        uniform vec3 uAuroraB;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+
+        // 简易二维噪声函数用于生成流动的极光帷幕
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(cos(0.5), sin(0.5), -sin(0.5), cos(0.5));
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = rot * p * 2.02 + vec2(10.0, 10.0);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          float h = clamp(vWorldPos.y * 0.5 + 0.5, 0.0, 1.0);
+
+          // 动态主题渐变夜空基底
+          vec3 skyColor  = mix(uSkyHor, uSkyMid, smoothstep(0.32, 0.65, h));
+          skyColor       = mix(skyColor, uSkyTop, smoothstep(0.58, 0.98, h));
+
+          // 流动的极光帷幕动画
+          vec2 auroraCoord = vec2(atan(vWorldPos.z, vWorldPos.x) * 2.4, vWorldPos.y * 3.5);
+          float wave1 = fbm(vec2(auroraCoord.x * 1.4 + uTime * 0.08, auroraCoord.y - uTime * 0.05));
+          float wave2 = fbm(vec2(auroraCoord.x * 2.2 - uTime * 0.11, auroraCoord.y * 1.5 + wave1 * 1.3));
+
+          float ribbon = smoothstep(0.38, 0.74, wave2) * smoothstep(0.01, 0.25, vWorldPos.y) * smoothstep(0.76, 0.26, vWorldPos.y);
+
+          // 竖直极光光柱条纹
+          float rays = sin(auroraCoord.x * 16.0 + wave1 * 8.0 + uTime * 0.7) * 0.5 + 0.5;
+          ribbon *= (0.65 + 0.55 * rays);
+
+          vec3 auroraGold = vec3(0.55, 0.45, 0.15);
+          vec3 auroraCol = mix(uAuroraA, uAuroraB, wave1);
+          auroraCol = mix(auroraCol, auroraGold, pow(wave2, 3.0) * 0.28);
+
+          skyColor += auroraCol * ribbon * 0.52;
+
+          gl_FragColor = vec4(skyColor, 1.0);
+        }
+      `
+    });
+    const auroraSkyMesh = new THREE.Mesh(auroraSkyGeo, auroraSkyMat);
+    scene.add(auroraSkyMesh);
+
+    /* ============================================================================
+     * 六、树顶发光 3D 星星 (Glowing 3D Christmas Top Star)
+     * ============================================================================ */
+    const topStarGroup = new THREE.Group();
+    const starApexY = CONFIG.TREE_Y_OFFSET + CONFIG.TREE_HEIGHT + 1.05;
+    topStarGroup.position.set(0, starApexY, 0);
+    worldGroup.add(topStarGroup);
+
+    function createTopStar() {
+      // 挤压 3D 五角星几何体
+      const starShape = new THREE.Shape();
+      const outerR = 1.45;
+      const innerR = 0.62;
+      const spikes = 5;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const angle = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(angle) * r;
+        const y = -Math.sin(angle) * r;
+        if (i === 0) starShape.moveTo(x, y);
+        else starShape.lineTo(x, y);
+      }
+      starShape.closePath();
+
+      const extrudeSettings = {
+        depth: 0.36,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.14,
+        bevelThickness: 0.14
+      };
+      const starGeo = new THREE.ExtrudeGeometry(starShape, extrudeSettings);
+      starGeo.center();
+
+      // 高自发光香槟金材质（触发 UnrealBloomPass 耀眼星芒）
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0xfff0b8,
+        emissive: 0xffc83b,
+        emissiveIntensity: 2.35,
+        metalness: 0.9,
+        roughness: 0.12
+      });
+      const starMesh = new THREE.Mesh(starGeo, starMat);
+      topStarGroup.add(starMesh);
+
+      // 星心璀璨光核
+      const coreMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      topStarGroup.add(coreMesh);
+
+      // 环绕树顶星的双层星环
+      const ringGeo = new THREE.TorusGeometry(1.9, 0.028, 12, 64);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffdf7e, transparent: true, opacity: 0.75 });
+      const ring1 = new THREE.Mesh(ringGeo, ringMat);
+      ring1.rotation.x = Math.PI / 3;
+      const ring2 = new THREE.Mesh(ringGeo, ringMat);
+      ring2.rotation.y = Math.PI / 3;
+      topStarGroup.add(ring1, ring2);
+
+      // 树顶星专属点光源
+      const starLight = new THREE.PointLight(0xffe17d, 6, 22);
+      topStarGroup.add(starLight);
+
+      return { starMesh, ring1, ring2 };
+    }
+    const topStarParts = createTopStar();
+
+    /* ============================================================================
+     * 七、1500 个主体粒子系统 (礼物盒、圣诞球、糖果棍、发光圆点) + sizeAttenuation
+     * ============================================================================ */
+
+    // 创建 3D 弯钩糖果棍几何体 (J-shaped Hook TubeGeometry)
+    function createCandyCaneGeometry() {
+      const points = [];
+      // 笔直糖果杆
+      for (let i = 0; i <= 8; i++) {
+        points.push(new THREE.Vector3(0, (i / 8) * 0.72 - 0.36, 0));
+      }
+      // 顶部圆弧弯钩
+      const hookRadius = 0.19;
+      for (let i = 1; i <= 10; i++) {
+        const theta = (i / 10) * Math.PI * 1.05;
+        const hx = hookRadius * (1 - Math.cos(theta));
+        const hy = 0.36 + hookRadius * Math.sin(theta);
+        points.push(new THREE.Vector3(hx, hy, 0));
+      }
+      const curve = new THREE.CatmullRomCurve3(points);
+      return new THREE.TubeGeometry(curve, 24, 0.068, 10, false);
+    }
+
+    // 1. 礼物盒 InstancedMesh（450个，表面带有动态金色十字丝带纹理）
+    updateDynamicGiftBoxTexture(0);
+    const giftBoxGeo = new THREE.BoxGeometry(0.68, 0.68, 0.68);
+    const giftBoxMat = new THREE.MeshStandardMaterial({
+      map: giftWrapTexture,
+      emissive: new THREE.Color(0xffd76e),
+      emissiveMap: giftRibbonTexture,
+      emissiveIntensity: 0.78,
+      metalness: 0.45,
+      roughness: 0.26,
+      envMapIntensity: 1.4
+    });
+    const giftBoxMesh = new THREE.InstancedMesh(giftBoxGeo, giftBoxMat, CONFIG.GIFT_BOX_COUNT);
+    worldGroup.add(giftBoxMesh);
+
+    // 2. 圣诞球 InstancedMesh（360个，高金属反射材质）
+    const baubleGeo = new THREE.SphereGeometry(0.38, 22, 22);
+    const baubleMat = new THREE.MeshPhysicalMaterial({
+      metalness: 0.92,
+      roughness: 0.12,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.9
+    });
+    const baubleMesh = new THREE.InstancedMesh(baubleGeo, baubleMat, CONFIG.BAUBLE_COUNT);
+    worldGroup.add(baubleMesh);
+
+    // 3. 糖果棍 InstancedMesh（210个，红白螺旋条纹）
+    const candyCaneGeo = createCandyCaneGeometry();
+    const candyCaneMat = new THREE.MeshStandardMaterial({
+      map: createCandyCaneTexture(),
+      metalness: 0.25,
+      roughness: 0.22,
+      envMapIntensity: 1.2
+    });
+    const candyCaneMesh = new THREE.InstancedMesh(candyCaneGeo, candyCaneMat, CONFIG.CANDY_CANE_COUNT);
+    worldGroup.add(candyCaneMesh);
+
+    // 4. 发光圆点 3D 球体 InstancedMesh（480个，触发辉光）
+    const glowOrbGeo = new THREE.SphereGeometry(0.18, 12, 12);
+    const glowOrbMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    });
+    const glowOrbMesh = new THREE.InstancedMesh(glowOrbGeo, glowOrbMat, CONFIG.GLOW_ORB_COUNT);
+    worldGroup.add(glowOrbMesh);
+
+    // 5. 同步的 1500 个发光光晕点精灵 (开启 sizeAttenuation: true 实现远近透视光晕)
+    const glowSpriteTexture = createGlowDotTexture();
+    const mainPointsGeo = new THREE.BufferGeometry();
+    const mainPointsPositions = new Float32Array(CONFIG.MAIN_PARTICLE_COUNT * 3);
+    const mainPointsColors = new Float32Array(CONFIG.MAIN_PARTICLE_COUNT * 3);
+    mainPointsGeo.setAttribute('position', new THREE.BufferAttribute(mainPointsPositions, 3));
+    mainPointsGeo.setAttribute('color', new THREE.BufferAttribute(mainPointsColors, 3));
+
+    const mainPointsMat = new THREE.PointsMaterial({
+      size: 0.54,
+      map: glowSpriteTexture,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true // 开启远近透视缩放
+    });
+    const mainPointsCloud = new THREE.Points(mainPointsGeo, mainPointsMat);
+    worldGroup.add(mainPointsCloud);
+
+    // 存储 1500 个主体粒子的运动学与目标形态数据
+    const mainParticles = [];
+    const dummy = new THREE.Object3D();
+
+    function initMainParticles() {
+      let typeOffset = 0;
+
+      for (let i = 0; i < CONFIG.MAIN_PARTICLE_COUNT; i++) {
+        // 确定该粒子属于哪种圣诞元素形态
+        let type = 'GIFT';
+        let instanceIndex = i;
+        if (i < CONFIG.GIFT_BOX_COUNT) {
+          type = 'GIFT';
+          instanceIndex = i;
+        } else if (i < CONFIG.GIFT_BOX_COUNT + CONFIG.BAUBLE_COUNT) {
+          type = 'BAUBLE';
+          instanceIndex = i - CONFIG.GIFT_BOX_COUNT;
+        } else if (i < CONFIG.GIFT_BOX_COUNT + CONFIG.BAUBLE_COUNT + CONFIG.CANDY_CANE_COUNT) {
+          type = 'CANDY';
+          instanceIndex = i - (CONFIG.GIFT_BOX_COUNT + CONFIG.BAUBLE_COUNT);
+        } else {
+          type = 'ORB';
+          instanceIndex = i - (CONFIG.GIFT_BOX_COUNT + CONFIG.BAUBLE_COUNT + CONFIG.CANDY_CANE_COUNT);
+        }
+
+        // 随机分配红、绿、香槟金、珍珠白颜色
+        const color = CONFIG.PALETTE[i % CONFIG.PALETTE.length].clone();
+        // 对少量颜色增加微小色相/明度浮动，令视觉更丰富
+        color.offsetHSL(0, 0, (Math.random() - 0.5) * 0.08);
+
+        if (type === 'GIFT') giftBoxMesh.setColorAt(instanceIndex, color);
+        if (type === 'BAUBLE') baubleMesh.setColorAt(instanceIndex, color);
+        if (type === 'CANDY') candyCaneMesh.setColorAt(instanceIndex, new THREE.Color(0xffffff));
+        if (type === 'ORB') glowOrbMesh.setColorAt(instanceIndex, color.clone().lerp(new THREE.Color(0xfff3c4), 0.45));
+
+        mainPointsColors[i * 3] = color.r;
+        mainPointsColors[i * 3 + 1] = color.g;
+        mainPointsColors[i * 3 + 2] = color.b;
+
+        // ------------ 形态 A：圆锥形 3D 圣诞树坐标 (TREE) ------------
+        // 高度采用独立均匀随机分布，角度采用黄金角螺旋，确保 1500 个礼物盒/圣诞球/糖果棍/光点饱满填充整棵圆锥圣诞树
+        const scrambledRank = Math.random();
+        // 底部密度更高，顶部自然收尖
+        const hRatio = 1.0 - Math.pow(1.0 - scrambledRank, 0.72);
+        const treeY = CONFIG.TREE_Y_OFFSET + hRatio * CONFIG.TREE_HEIGHT;
+        const coneRadiusAtY = CONFIG.TREE_BASE_RADIUS * (1.0 - hRatio * 0.93);
+
+        // 螺旋角 + 多层枝叶起伏
+        const goldenAngle = i * 2.3999632;
+        const branchWave = Math.sin(hRatio * Math.PI * 14.0) * 0.42;
+        const radialFill = type === 'GIFT'
+          ? (0.58 + 0.36 * Math.random()) // 礼物盒紧实堆叠构成圆锥树体
+          : (0.86 + 0.22 * Math.random()); // 圣诞球、糖果棍与光点点缀于树冠外层
+        const rTree = Math.max(0.22, (coneRadiusAtY + branchWave) * radialFill);
+
+        const treePos = new THREE.Vector3(
+          Math.cos(goldenAngle) * rTree,
+          treeY,
+          Math.sin(goldenAngle) * rTree
+        );
+
+        // ------------ 形态 B：星云炸开散落坐标 (NEBULA) ------------
+        // 双旋臂星系 + 3D 球状星云分布
+        const armIndex = i % 3;
+        const armRadius = 5.5 + Math.pow(Math.random(), 0.75) * 26.0;
+        const armAngle = (armIndex * (Math.PI * 2 / 3)) + armRadius * 0.28 + (Math.random() - 0.5) * 1.45;
+        const nebulaY = (Math.random() - 0.5) * 20.0 * Math.exp(-armRadius * 0.03);
+        const nebulaPos = new THREE.Vector3(
+          Math.cos(armAngle) * armRadius,
+          nebulaY,
+          Math.sin(armAngle) * armRadius
+        );
+
+        // ------------ 形态 C：捏合照片聚焦背景散景环 (PHOTO_FOCUS) ------------
+        const ringAngle = goldenAngle;
+        const ringRadius = 11.0 + (i % 17) * 1.15;
+        const ringZ = -6.0 - (i % 11) * 1.6;
+        const focusHaloPos = new THREE.Vector3(
+          Math.cos(ringAngle) * ringRadius,
+          Math.sin(ringAngle) * ringRadius * 0.72,
+          ringZ
+        );
+
+        // ------------ 形态 D：初始烟花爆炸速度与起始坐标 (FIREWORK) ------------
+        const fwPhi = Math.acos(2 * Math.random() - 1);
+        const fwTheta = Math.random() * Math.PI * 2;
+        const fwSpeed = 7.5 + Math.random() * 19.5;
+        const fireworkVel = new THREE.Vector3(
+          Math.sin(fwPhi) * Math.cos(fwTheta) * fwSpeed,
+          Math.cos(fwPhi) * fwSpeed + 3.2,
+          Math.sin(fwPhi) * Math.sin(fwTheta) * fwSpeed
+        );
+
+        // 初始位置集中在中心礼花弹核心，准备爆发
+        const startPos = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.6,
+          -2.0 + (Math.random() - 0.5) * 0.6,
+          (Math.random() - 0.5) * 0.6
+        );
+
+        // 每个元素的自身尺寸与旋转角速度
+        const baseScale = type === 'GIFT'
+          ? (0.72 + Math.random() * 0.65) * (1.08 - hRatio * 0.42)
+          : (0.78 + Math.random() * 0.55);
+
+        mainParticles.push({
+          index: i,
+          type,
+          instanceIndex,
+          currentPos: startPos.clone(),
+          treePos,
+          nebulaPos,
+          focusHaloPos,
+          fireworkVel,
+          rotation: new THREE.Euler(
+            Math.random() * Math.PI,
+            Math.random() * Math.PI * 2,
+            (Math.random() - 0.5) * 0.4
+          ),
+          rotSpeed: new THREE.Vector3(
+            (Math.random() - 0.5) * 1.4,
+            (Math.random() - 0.5) * 1.8,
+            (Math.random() - 0.5) * 1.2
+          ),
+          baseScale,
+          phase: Math.random() * Math.PI * 2,
+          spiralAngle: goldenAngle,
+          hRatio,
+          radialSeed: Math.random()
+        });
+      }
+
+      giftBoxMesh.instanceColor.needsUpdate = true;
+      baubleMesh.instanceColor.needsUpdate = true;
+      candyCaneMesh.instanceColor.needsUpdate = true;
+      glowOrbMesh.instanceColor.needsUpdate = true;
+      mainPointsGeo.attributes.color.needsUpdate = true;
+    }
+
+    initMainParticles();
+
+    /* ============================================================================
+     * 八、2500 个尘埃粒子系统 (2500 Dust Particles with sizeAttenuation)
+     * ============================================================================ */
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPositions = new Float32Array(CONFIG.DUST_PARTICLE_COUNT * 3);
+    const dustColors = new Float32Array(CONFIG.DUST_PARTICLE_COUNT * 3);
+    const dustVelocities = [];
+
+    for (let i = 0; i < CONFIG.DUST_PARTICLE_COUNT; i++) {
+      // 分布在广阔的 3D 空间内
+      const r = 2.0 + Math.random() * 34.0;
+      const theta = Math.random() * Math.PI * 2;
+      const y = (Math.random() - 0.45) * 34.0;
+
+      dustPositions[i * 3] = Math.cos(theta) * r;
+      dustPositions[i * 3 + 1] = y;
+      dustPositions[i * 3 + 2] = Math.sin(theta) * r;
+
+      // 香槟金、极光青、雪白与圣诞红绿星尘
+      const c = i % 5 === 0
+        ? new THREE.Color('#00f5d4')
+        : CONFIG.PALETTE[i % CONFIG.PALETTE.length];
+      dustColors[i * 3] = c.r;
+      dustColors[i * 3 + 1] = c.g;
+      dustColors[i * 3 + 2] = c.b;
+
+      dustVelocities.push({
+        angle: theta,
+        radius: r,
+        speedY: 0.35 + Math.random() * 0.9,
+        orbitSpeed: (0.08 + Math.random() * 0.22) * (i % 2 === 0 ? 1 : -1),
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    dustGeo.setAttribute('color', new THREE.BufferAttribute(dustColors, 3));
+
+    const dustMat = new THREE.PointsMaterial({
+      size: 0.44,
+      map: glowSpriteTexture,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true // 严格开启 sizeAttenuation 远近透视效果
+    });
+
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    worldGroup.add(dustPoints);
+
+    /* ============================================================================
+     * 八（扩展）、螺旋金色流光灯带 + 梦幻飘雪系统 + 3D 许愿星灯系统
+     * ============================================================================ */
+
+    // 1. 环绕圣诞树的螺旋金色流光丝带灯带（支持随 4 种不同圣诞树造型动态重构）
+    const spiralGarlandGroup = new THREE.Group();
+    worldGroup.add(spiralGarlandGroup);
+    const spiralGarlandMat = new THREE.MeshBasicMaterial({
+      color: THEMES.aurora.garlandHex,
+      transparent: true,
+      opacity: 0.72
+    });
+
+    function rebuildSpiralGarland(styleKey = 'classic') {
+      while (spiralGarlandGroup.children.length > 0) {
+        const child = spiralGarlandGroup.children.pop();
+        if (child.geometry) child.geometry.dispose();
+      }
+
+      const addCurveMesh = (pts, radius = 0.055) => {
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(curve, 160, radius, 8, false);
+        spiralGarlandGroup.add(new THREE.Mesh(geo, spiralGarlandMat));
+      };
+
+      if (styleKey === 'spiral') {
+        // 双螺旋星河树：两条对称发光螺旋星带
+        for (let strand = 0; strand < 2; strand++) {
+          const pts = [];
+          for (let i = 0; i <= 160; i++) {
+            const t = i / 160;
+            const y = CONFIG.TREE_Y_OFFSET + 0.3 + t * (CONFIG.TREE_HEIGHT - 0.5);
+            const r = CONFIG.TREE_BASE_RADIUS * (1.0 - t * 0.93) + 0.55;
+            const angle = strand * Math.PI + t * 5.0 * Math.PI * 2;
+            pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+          }
+          addCurveMesh(pts, 0.062);
+        }
+      } else if (styleKey === 'tiered') {
+        // 巴洛克分层雪松：6 层松枝外缘金色光环
+        for (let tier = 0; tier < 6; tier++) {
+          const t = tier / 6;
+          const y = CONFIG.TREE_Y_OFFSET + 0.8 + t * (CONFIG.TREE_HEIGHT - 1.5);
+          const r = CONFIG.TREE_BASE_RADIUS * (1.0 - t * 0.86) + 0.45;
+          const pts = [];
+          for (let j = 0; j <= 48; j++) {
+            const a = (j / 48) * Math.PI * 2;
+            const scallop = Math.sin(a * 8) * 0.25;
+            pts.push(new THREE.Vector3(Math.cos(a) * (r + scallop), y, Math.sin(a) * (r + scallop)));
+          }
+          addCurveMesh(pts, 0.045);
+        }
+      } else if (styleKey === 'crystal') {
+        // 水晶棱镜圣诞树：8 条从底座直指树顶星的锋利水晶光棱
+        for (let edge = 0; edge < 8; edge++) {
+          const a = (edge / 8) * Math.PI * 2;
+          const baseR = CONFIG.TREE_BASE_RADIUS + 0.4;
+          const pts = [
+            new THREE.Vector3(Math.cos(a) * baseR, CONFIG.TREE_Y_OFFSET, Math.sin(a) * baseR),
+            new THREE.Vector3(Math.cos(a) * baseR * 0.5, CONFIG.TREE_Y_OFFSET + CONFIG.TREE_HEIGHT * 0.5, Math.sin(a) * baseR * 0.5),
+            new THREE.Vector3(0, CONFIG.TREE_Y_OFFSET + CONFIG.TREE_HEIGHT + 0.2, 0)
+          ];
+          addCurveMesh(pts, 0.042);
+        }
+      } else {
+        // classic 经典奢华树：单条流畅盘旋金色灯带
+        const pts = [];
+        const turns = 5.5;
+        for (let i = 0; i <= 180; i++) {
+          const t = i / 180;
+          const y = CONFIG.TREE_Y_OFFSET + 0.4 + t * (CONFIG.TREE_HEIGHT - 0.6);
+          const r = CONFIG.TREE_BASE_RADIUS * (1.0 - t * 0.94) + 0.65;
+          const angle = t * turns * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+        }
+        addCurveMesh(pts, 0.055);
+      }
+    }
+
+    const spiralGarland = { mesh: spiralGarlandGroup, mat: spiralGarlandMat };
+    rebuildSpiralGarland('classic');
+
+    /**
+     * 一键切换 4 种不同风格 3D 圣诞树造型（所有 1500 个粒子平滑 3D 变形重组）
+     */
+    function applyTreeStyle(styleKey) {
+      if (!['classic', 'spiral', 'tiered', 'crystal'].includes(styleKey)) return;
+      APP_STATE.currentTreeStyle = styleKey;
+
+      for (let i = 0; i < mainParticles.length; i++) {
+        const p = mainParticles[i];
+        const hRatio = p.hRatio;
+        const treeY = CONFIG.TREE_Y_OFFSET + hRatio * CONFIG.TREE_HEIGHT;
+        const baseConeR = CONFIG.TREE_BASE_RADIUS * (1.0 - hRatio * 0.93);
+        const seed = p.radialSeed || 0.5;
+
+        if (styleKey === 'spiral') {
+          // ✨ 双螺旋星河树：两条交错旋转的华丽螺旋星带 + 少量中央悬浮星辰
+          const strand = i % 2;
+          const angle = strand * Math.PI + hRatio * 5.0 * Math.PI * 2 + (seed - 0.5) * 0.55;
+          const spread = (i % 7 === 0) ? (0.28 + seed * 0.45) : (0.86 + (seed - 0.5) * 0.28);
+          const r = Math.max(0.22, baseConeR * spread);
+          p.treePos.set(Math.cos(angle) * r, treeY, Math.sin(angle) * r);
+        } else if (styleKey === 'tiered') {
+          // ❄️ 巴洛克分层雪松：6 层优雅外扩松枝裙摆，层层递进
+          const tiers = 6;
+          const tierIdx = Math.min(tiers - 1, Math.floor(hRatio * tiers));
+          const localT = (hRatio * tiers) - tierIdx; // 0=该层底部最宽，1=该层顶部收窄
+          const tierMaxR = CONFIG.TREE_BASE_RADIUS * (1.0 - (tierIdx / tiers) * 0.84);
+          const flareR = tierMaxR * (1.06 - localT * 0.52);
+          const scallopedAngle = p.spiralAngle;
+          const scallop = 1.0 + Math.sin(scallopedAngle * 8.0) * 0.09;
+          const fill = p.type === 'GIFT' ? (0.55 + seed * 0.42) : (0.84 + seed * 0.22);
+          const r = Math.max(0.24, flareR * scallop * fill);
+          p.treePos.set(Math.cos(scallopedAngle) * r, treeY, Math.sin(scallopedAngle) * r);
+        } else if (styleKey === 'crystal') {
+          // 💎 水晶棱镜圣诞树：8 面几何棱锥建筑感，粒子沿棱面与棱脊精准排布
+          const sides = 8;
+          const sectorStep = (Math.PI * 2) / sides;
+          const sectorIndex = i % sides;
+          const a1 = sectorIndex * sectorStep;
+          const a2 = (sectorIndex + 1) * sectorStep;
+          const edgeMix = (i % 3 === 0) ? 0.0 : seed; // 1/3 紧贴水晶棱脊，2/3 铺满几何晶面
+          const x1 = Math.cos(a1) * baseConeR;
+          const z1 = Math.sin(a1) * baseConeR;
+          const x2 = Math.cos(a2) * baseConeR;
+          const z2 = Math.sin(a2) * baseConeR;
+          const depthScale = p.type === 'GIFT' ? (0.72 + seed * 0.28) : 1.0;
+          p.treePos.set(
+            (x1 + (x2 - x1) * edgeMix) * depthScale,
+            treeY,
+            (z1 + (z2 - z1) * edgeMix) * depthScale
+          );
+        } else {
+          // 🎄 classic 经典奢华树
+          const branchWave = Math.sin(hRatio * Math.PI * 14.0) * 0.42;
+          const radialFill = p.type === 'GIFT' ? (0.58 + 0.36 * seed) : (0.86 + 0.22 * seed);
+          const r = Math.max(0.22, (baseConeR + branchWave) * radialFill);
+          p.treePos.set(Math.cos(p.spiralAngle) * r, treeY, Math.sin(p.spiralAngle) * r);
+        }
+      }
+
+      rebuildSpiralGarland(styleKey);
+
+      document.querySelectorAll('.tree-style-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.treeStyle === styleKey);
+      });
+
+      // 若当前不在圣诞树模式，平滑切回圣诞树以便立刻欣赏新树形
+      if (APP_STATE.mode !== MODES.TREE) {
+        setInteractionMode(MODES.TREE);
+      }
+    }
+
+    // 2. 梦幻 3D 飘雪系统（600 片柔和飘落雪花）
+    const SNOW_COUNT = 600;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPositions = new Float32Array(SNOW_COUNT * 3);
+    const snowMeta = [];
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 68;
+      snowPositions[i * 3 + 1] = (Math.random() - 0.5) * 44;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 58;
+      snowMeta.push({
+        fallSpeed: 1.2 + Math.random() * 1.9,
+        swaySpeed: 0.6 + Math.random() * 1.2,
+        swayAmp: 0.4 + Math.random() * 0.8,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowMat = new THREE.PointsMaterial({
+      size: 0.36,
+      map: glowSpriteTexture,
+      color: 0xeaf6ff,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true
+    });
+    const snowPoints = new THREE.Points(snowGeo, snowMat);
+    scene.add(snowPoints);
+
+    // 3. 3D 许愿星灯飞行列表
+    const activeWishStars = [];
+    function spawn3DWishStar(wishText) {
+      const starGroup = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.45, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfff7cc })
+      );
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.45 })
+      );
+      starGroup.add(core, halo);
+      worldGroup.add(starGroup);
+
+      activeWishStars.push({
+        mesh: starGroup,
+        progress: 0,
+        startAngle: Math.random() * Math.PI * 2
+      });
+
+      // 在天空中同步飘起金色许愿祝福丝带
+      const skyLayer = document.getElementById('wish-sky-layer');
+      const ribbon = document.createElement('div');
+      ribbon.className = 'floating-wish-ribbon';
+      ribbon.textContent = `🌠 「${wishText}」`;
+      ribbon.style.left = `${30 + Math.random() * 40}%`;
+      skyLayer.appendChild(ribbon);
+      setTimeout(() => ribbon.remove(), 7600);
+
+      // 播放清脆许愿风铃音效
+      musicBox.playWishChime();
+    }
+
+    /* ============================================================================
+     * 八（音乐）、Web Audio API 圣诞八音盒合成器（零外部音频文件）
+     * ============================================================================ */
+    class ChristmasMusicBox {
+      constructor() {
+        this.ctx = null;
+        this.isPlaying = false;
+        this.timer = null;
+        this.stepIndex = 0;
+
+        // 经典圣诞旋律音符表（《We Wish You a Merry Christmas》+《Jingle Bells》片段）
+        const N = {
+          C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
+          C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
+        };
+        this.melody = [
+          // We Wish You a Merry Christmas
+          [N.D4, 0.36], [N.G4, 0.36], [N.G4, 0.18], [N.A4, 0.18], [N.G4, 0.18], [N.F4, 0.18],
+          [N.E4, 0.36], [N.E4, 0.36], [N.E4, 0.36], [N.A4, 0.36], [N.A4, 0.18], [N.B4, 0.18],
+          [N.A4, 0.18], [N.G4, 0.18], [N.F4, 0.36], [N.D4, 0.36], [N.D4, 0.36], [N.B4, 0.36],
+          [N.B4, 0.18], [N.C5, 0.18], [N.B4, 0.18], [N.A4, 0.18], [N.G4, 0.36], [N.E4, 0.36],
+          [N.D4, 0.18], [N.D4, 0.18], [N.E4, 0.36], [N.A4, 0.36], [N.F4, 0.36], [N.G4, 0.72],
+          // Jingle Bells Chorus
+          [N.E5, 0.28], [N.E5, 0.28], [N.E5, 0.56], [N.E5, 0.28], [N.E5, 0.28], [N.E5, 0.56],
+          [N.E5, 0.28], [N.G5, 0.28], [N.C5, 0.36], [N.D5, 0.18], [N.E5, 0.85],
+          [N.F5, 0.28], [N.F5, 0.28], [N.F5, 0.36], [N.F5, 0.18], [N.F5, 0.28], [N.E5, 0.28],
+          [N.E5, 0.28], [N.E5, 0.18], [N.E5, 0.28], [N.D5, 0.28], [N.D5, 0.28], [N.E5, 0.28],
+          [N.D5, 0.52], [N.G5, 0.65]
+        ];
+      }
+
+      ensureCtx() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playBellNote(freq, duration = 0.6, gainLevel = 0.11) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, now);
+
+        // 八音盒泛音（高八度微弱金属泛音）
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(freq * 2.0, now);
+
+        const gain2 = this.ctx.createGain();
+        gain2.gain.setValueAtTime(0.18, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration * 1.9);
+
+        osc1.connect(gain);
+        osc2.connect(gain2);
+        gain2.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + duration * 2.0);
+        osc2.stop(now + duration * 2.0);
+      }
+
+      playWishChime() {
+        try {
+          this.ensureCtx();
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+            setTimeout(() => this.playBellNote(f, 0.75, 0.09), idx * 75);
+          });
+        } catch (e) { /* 忽略浏览器未交互音频限制 */ }
+      }
+
+      scheduleNext() {
+        if (!this.isPlaying) return;
+        const [freq, dur] = this.melody[this.stepIndex % this.melody.length];
+        this.playBellNote(freq, dur, 0.1);
+        this.stepIndex++;
+        this.timer = setTimeout(() => this.scheduleNext(), dur * 1000);
+      }
+
+      start() {
+        this.ensureCtx();
+        if (this.isPlaying) return;
+        this.isPlaying = true;
+        this.scheduleNext();
+        document.getElementById('music-toggle-btn').classList.add('active');
+        document.getElementById('music-btn-label').textContent = '演奏中';
+      }
+
+      stop() {
+        this.isPlaying = false;
+        clearTimeout(this.timer);
+        document.getElementById('music-toggle-btn').classList.remove('active');
+        document.getElementById('music-btn-label').textContent = '八音盒';
+      }
+
+      toggle() {
+        if (this.isPlaying) this.stop();
+        else this.start();
+      }
+    }
+    const musicBox = new ChristmasMusicBox();
+
+    /**
+     * 一键切换奢华主题配色（极光奢金 / 玫瑰粉雪 / 翡翠黑金 / 冰雪奇缘）
+     */
+    function applyTheme(themeKey) {
+      const t = THEMES[themeKey];
+      if (!t) return;
+      APP_STATE.currentTheme = themeKey;
+
+      // 更新极光天穹与雾效颜色
+      auroraSkyMat.uniforms.uSkyTop.value.copy(t.skyTop);
+      auroraSkyMat.uniforms.uSkyMid.value.copy(t.skyMid);
+      auroraSkyMat.uniforms.uSkyHor.value.copy(t.skyHor);
+      auroraSkyMat.uniforms.uAuroraA.value.copy(t.auroraA);
+      auroraSkyMat.uniforms.uAuroraB.value.copy(t.auroraB);
+      scene.fog.color.setHex(t.fogHex);
+      spiralGarland.mat.color.setHex(t.garlandHex);
+
+      // 动态重染 1500 个主体粒子与 2500 个尘埃粒子色板
+      const paletteCols = t.palette.map((hex) => new THREE.Color(hex));
+      for (let i = 0; i < mainParticles.length; i++) {
+        const p = mainParticles[i];
+        const col = paletteCols[i % paletteCols.length].clone();
+        if (p.type === 'GIFT') giftBoxMesh.setColorAt(p.instanceIndex, col);
+        if (p.type === 'BAUBLE') baubleMesh.setColorAt(p.instanceIndex, col);
+        if (p.type === 'ORB') glowOrbMesh.setColorAt(p.instanceIndex, col.clone().lerp(new THREE.Color(0xffffff), 0.35));
+
+        mainPointsColors[i * 3] = col.r;
+        mainPointsColors[i * 3 + 1] = col.g;
+        mainPointsColors[i * 3 + 2] = col.b;
+      }
+      giftBoxMesh.instanceColor.needsUpdate = true;
+      baubleMesh.instanceColor.needsUpdate = true;
+      glowOrbMesh.instanceColor.needsUpdate = true;
+      mainPointsGeo.attributes.color.needsUpdate = true;
+
+      for (let i = 0; i < CONFIG.DUST_PARTICLE_COUNT; i++) {
+        const dc = i % 5 === 0 ? t.auroraB : paletteCols[i % paletteCols.length];
+        dustColors[i * 3] = dc.r;
+        dustColors[i * 3 + 1] = dc.g;
+        dustColors[i * 3 + 2] = dc.b;
+      }
+      dustGeo.attributes.color.needsUpdate = true;
+
+      document.querySelectorAll('.theme-dot-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.theme === themeKey);
+      });
+    }
+
+    /* ============================================================================
+     * 九、3D 金色相框照片墙系统 (Photo Wall with Ornate Golden Frames)
+     * ============================================================================ */
+    const photoWallGroup = new THREE.Group();
+    worldGroup.add(photoWallGroup);
+
+    // 金色立体外框材质
+    const goldFrameOuterMat = new THREE.MeshStandardMaterial({
+      color: 0xf0c75e,
+      metalness: 0.92,
+      roughness: 0.16,
+      envMapIntensity: 2.0
+    });
+
+    const frameBackMat = new THREE.MeshStandardMaterial({
+      color: 0x0b162c,
+      metalness: 0.4,
+      roughness: 0.6
+    });
+
+    /**
+     * 创建单个带 3D 奢华金色相框的照片节点，并自动计算其在圣诞树与星云中的位置
+     */
+    function createPhotoFrameNode(framedTexture, index, totalCount) {
+      const frameGroup = new THREE.Group();
+
+      // 1. 照片正面画布平面
+      const photoGeo = new THREE.PlaneGeometry(2.4, 3.0);
+      const photoMat = new THREE.MeshBasicMaterial({
+        map: framedTexture,
+        side: THREE.FrontSide
+      });
+      const photoPlane = new THREE.Mesh(photoGeo, photoMat);
+      photoPlane.position.z = 0.065;
+      frameGroup.add(photoPlane);
+
+      // 2. 3D 金属金色浮雕相框底座
+      const outerBoxGeo = new THREE.BoxGeometry(2.58, 3.18, 0.11);
+      const outerBox = new THREE.Mesh(outerBoxGeo, [
+        goldFrameOuterMat,
+        goldFrameOuterMat,
+        goldFrameOuterMat,
+        goldFrameOuterMat,
+        goldFrameOuterMat,
+        frameBackMat
+      ]);
+      frameGroup.add(outerBox);
+
+      // 3. 相框顶部金色挂环
+      const ringGeo = new THREE.TorusGeometry(0.16, 0.035, 10, 24);
+      const ringMesh = new THREE.Mesh(ringGeo, goldFrameOuterMat);
+      ringMesh.position.set(0, 1.68, 0);
+      frameGroup.add(ringMesh);
+
+      frameGroup.userData = {
+        isPhotoFrame: true,
+        photoIndex: index,
+        photoPlane
+      };
+      photoPlane.userData = {
+        isPhotoFrame: true,
+        photoIndex: index
+      };
+
+      updatePhotoFrameLayoutTargets(frameGroup, index, totalCount);
+      return frameGroup;
+    }
+
+    /**
+     * 当照片数量变化时，重新分布所有照片在 3D 圣诞树螺旋和星云中的位置
+     */
+    function updatePhotoFrameLayoutTargets(frameGroup, index, totalCount) {
+      const t = (index + 0.5) / Math.max(totalCount, 1);
+      // 分布在圣诞树中段黄金视觉区
+      const hRatio = 0.16 + t * 0.64;
+      const treeY = CONFIG.TREE_Y_OFFSET + hRatio * CONFIG.TREE_HEIGHT;
+      const radiusAtY = CONFIG.TREE_BASE_RADIUS * (1.0 - hRatio * 0.88) + 0.95;
+      const angle = index * 2.15 + 0.4;
+
+      const treePos = new THREE.Vector3(
+        Math.cos(angle) * radiusAtY,
+        treeY,
+        Math.sin(angle) * radiusAtY
+      );
+
+      // 星云模式下的散落位置
+      const nebRadius = 8.5 + (index % 4) * 3.2;
+      const nebAngle = angle + 0.8;
+      const nebulaPos = new THREE.Vector3(
+        Math.cos(nebAngle) * nebRadius,
+        (t - 0.5) * 11.0,
+        Math.sin(nebAngle) * nebRadius
+      );
+
+      frameGroup.userData.treePos = treePos;
+      frameGroup.userData.treeAngle = angle;
+      frameGroup.userData.nebulaPos = nebulaPos;
+    }
+
+    // 初始化内置的 6 张可更换圣诞纪念照片卡
+    const defaultArtCards = generateDefaultArtCards();
+
+    function compressImageToDataUrl(img, maxSide = 480) {
+      const c = document.createElement('canvas');
+      const ratio = Math.min(maxSide / img.width, maxSide / img.height, 1);
+      c.width = Math.max(1, Math.round(img.width * ratio));
+      c.height = Math.max(1, Math.round(img.height * ratio));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.78);
+    }
+
+    function relayoutAllPhotoFrames() {
+      const total = APP_STATE.photoFrames.length;
+      APP_STATE.photoFrames.forEach((frame, idx) => {
+        frame.userData.photoIndex = idx;
+        frame.userData.photoPlane.userData.photoIndex = idx;
+        updatePhotoFrameLayoutTargets(frame, idx, total);
+      });
+      if (APP_STATE.activePhotoIndex >= total) {
+        APP_STATE.activePhotoIndex = Math.max(0, total - 1);
+      }
+      updatePhotoCounterUI();
+      renderComposePhotoGrid();
+    }
+
+    function initDefaultPhotoWall() {
+      defaultArtCards.forEach((card, idx) => {
+        const tex = createFramedPhotoTexture(card.draw, card.title, card.subtitle);
+        const node = createPhotoFrameNode(tex, idx, defaultArtCards.length);
+        node.position.copy(node.userData.treePos);
+        photoWallGroup.add(node);
+        APP_STATE.photoFrames.push(node);
+        APP_STATE.photoSlots.push({
+          isDefault: true,
+          defaultIndex: idx,
+          title: card.title,
+          subtitle: card.subtitle,
+          customDataUrl: null,
+          previewUrl: tex.image.toDataURL('image/jpeg', 0.72)
+        });
+      });
+      updatePhotoCounterUI();
+    }
+
+    // 逐张替换任意槽位（包括默认 6 张照片）的 3D 金色相框画面
+    function replacePhotoSlotWithImage(slotIndex, img, cleanName) {
+      if (slotIndex < 0 || slotIndex >= APP_STATE.photoFrames.length) return;
+      const blessingText = document.getElementById('blessing-display').textContent || 'XXX，圣诞快乐！';
+      const title = (cleanName || `MEMORY ${slotIndex + 1}`).toUpperCase();
+      const framedTex = createFramedPhotoTexture(img, title, blessingText);
+
+      const frame = APP_STATE.photoFrames[slotIndex];
+      const plane = frame.userData.photoPlane;
+      if (plane && plane.material.map) {
+        plane.material.map.dispose();
+        plane.material.map = framedTex;
+        plane.material.needsUpdate = true;
+      }
+
+      const compressed = compressImageToDataUrl(img, 480);
+      APP_STATE.photoSlots[slotIndex] = {
+        isDefault: false,
+        defaultIndex: -1,
+        title,
+        subtitle: blessingText,
+        customDataUrl: compressed,
+        previewUrl: framedTex.image.toDataURL('image/jpeg', 0.72)
+      };
+
+      renderComposePhotoGrid();
+      updatePhotoCounterUI();
+    }
+
+    // 删除某个照片槽位（至少保留 1 张）
+    function deletePhotoSlot(slotIndex) {
+      if (APP_STATE.photoFrames.length <= 1) return;
+      const [removedFrame] = APP_STATE.photoFrames.splice(slotIndex, 1);
+      APP_STATE.photoSlots.splice(slotIndex, 1);
+      if (removedFrame) {
+        const plane = removedFrame.userData.photoPlane;
+        if (plane && plane.material.map) plane.material.map.dispose();
+        photoWallGroup.remove(removedFrame);
+      }
+      relayoutAllPhotoFrames();
+    }
+
+    // 渲染定制工坊中的可更换照片缩略图网格
+    function renderComposePhotoGrid() {
+      const grid = document.getElementById('compose-photo-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      APP_STATE.photoSlots.forEach((slot, idx) => {
+        const card = document.createElement('div');
+        card.className = 'photo-slot-card';
+        card.innerHTML = `
+          <img src="${slot.previewUrl}" alt="${slot.title}" />
+          <div class="photo-slot-overlay">
+            <button type="button" class="slot-mini-btn replace-btn" data-idx="${idx}">🔄 更换</button>
+            ${APP_STATE.photoSlots.length > 1 ? `<button type="button" class="slot-mini-btn del del-btn" data-idx="${idx}">✕</button>` : ''}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // 添加新照片入口卡片
+      if (APP_STATE.photoSlots.length < 12) {
+        const addCard = document.createElement('div');
+        addCard.className = 'photo-slot-card photo-add-slot';
+        addCard.innerHTML = `<span style="font-size:1.3rem;">＋</span><span>添加照片</span>`;
+        addCard.addEventListener('click', () => {
+          document.getElementById('photo-upload-input').click();
+        });
+        grid.appendChild(addCard);
+      }
+
+      grid.querySelectorAll('.replace-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          APP_STATE.replacingSlotIndex = Number(btn.dataset.idx);
+          document.getElementById('single-slot-replace-input').click();
+        });
+      });
+
+      grid.querySelectorAll('.del-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          deletePhotoSlot(Number(btn.dataset.idx));
+        });
+      });
+    }
+
+    // 当用户修改左上角自定义祝福语时，若第 1 张仍是默认卡片则同步重绘其祝福语
+    function updateCustomBlessingPhoto(newBlessing) {
+      if (APP_STATE.photoFrames.length > 0 && APP_STATE.photoSlots[0] && APP_STATE.photoSlots[0].isDefault && defaultArtCards[0]) {
+        const newTex = createFramedPhotoTexture(defaultArtCards[0].draw, 'AURORA NOEL', newBlessing);
+        const plane = APP_STATE.photoFrames[0].userData.photoPlane;
+        if (plane && plane.material.map) {
+          plane.material.map.dispose();
+          plane.material.map = newTex;
+          plane.material.needsUpdate = true;
+        }
+        APP_STATE.photoSlots[0].subtitle = newBlessing;
+        APP_STATE.photoSlots[0].previewUrl = newTex.image.toDataURL('image/jpeg', 0.72);
+        renderComposePhotoGrid();
+      }
+    }
+
+    initDefaultPhotoWall();
+
+    // 将单张图片添加到 3D 金色相框照片墙
+    function addImageToPhotoWall(img, cleanName) {
+      const blessingText = document.getElementById('blessing-display').textContent || 'XXX，圣诞快乐！';
+      const title = (cleanName || 'CHRISTMAS MEMORY').toUpperCase();
+      const framedTex = createFramedPhotoTexture(img, title, blessingText);
+
+      const newIndex = APP_STATE.photoFrames.length;
+      const node = createPhotoFrameNode(framedTex, newIndex, newIndex + 1);
+      node.position.set(0, 2, 12);
+      photoWallGroup.add(node);
+      APP_STATE.photoFrames.push(node);
+
+      APP_STATE.photoSlots.push({
+        isDefault: false,
+        defaultIndex: -1,
+        title,
+        subtitle: blessingText,
+        customDataUrl: compressImageToDataUrl(img, 480),
+        previewUrl: framedTex.image.toDataURL('image/jpeg', 0.72)
+      });
+
+      relayoutAllPhotoFrames();
+    }
+
+    // 处理用户上传多张照片并自动添加金色相框融入粒子圣诞树
+    function handleUserPhotosUpload(fileList) {
+      if (!fileList || fileList.length === 0) return;
+
+      const files = Array.from(fileList);
+      let loadedCount = 0;
+
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 18) || 'CHRISTMAS MEMORY';
+            addImageToPhotoWall(img, cleanName);
+
+            loadedCount++;
+            // 若定制弹窗未打开，上传完成后立即聚焦最新上传的金色相框照片
+            if (loadedCount === files.length && !document.getElementById('letter-modal').classList.contains('open')) {
+              APP_STATE.activePhotoIndex = APP_STATE.photoFrames.length - 1;
+              setInteractionMode(MODES.PHOTO_FOCUS, '🤏 捏合 · 聚焦新上传照片');
+            }
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updatePhotoCounterUI() {
+      const counterEl = document.getElementById('photo-counter-text');
+      const total = APP_STATE.photoFrames.length;
+      const current = (APP_STATE.activePhotoIndex % total) + 1;
+      counterEl.textContent = `金色相框照片墙：第 ${current} / ${total} 张 (点击相框或捏合手势聚焦)`;
+    }
+
+    /* ============================================================================
+     * 十、状态切换、鼠标/触控交互与 Raycaster 点击 3D 照片墙
+     * ============================================================================ */
+    function setInteractionMode(newMode, gestureLabelText) {
+      if (newMode === MODES.FIREWORK) {
+        APP_STATE.fireworkTimer = 0;
+        APP_STATE.autoTransitionToTree = false;
+        // 重置粒子到中心礼花爆发点
+        for (let i = 0; i < mainParticles.length; i++) {
+          const p = mainParticles[i];
+          p.currentPos.set(
+            (Math.random() - 0.5) * 0.8,
+            -1.5 + (Math.random() - 0.5) * 0.8,
+            (Math.random() - 0.5) * 0.8
+          );
+        }
+      }
+
+      APP_STATE.mode = newMode;
+
+      // 更新左下角模式按钮高亮
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mode === newMode);
+      });
+
+      // 更新手势状态栏文字
+      const labelEl = document.getElementById('current-gesture-label');
+      if (gestureLabelText) {
+        labelEl.textContent = gestureLabelText;
+      } else {
+        const defaultLabels = {
+          [MODES.TREE]: '✊ 握拳 · 圣诞树汇聚',
+          [MODES.NEBULA]: '🖐️ 张掌 · 星云散开',
+          [MODES.PHOTO_FOCUS]: '🤏 捏合 · 照片墙聚焦',
+          [MODES.FIREWORK]: '🎆 烟花 · 爆炸式散开'
+        };
+        labelEl.textContent = defaultLabels[newMode] || '';
+      }
+
+      updatePhotoCounterUI();
+    }
+
+    // 绑定 UI 按钮与键盘快捷键
+    function initUIBindings() {
+      // 模式切换按钮
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetMode = btn.dataset.mode;
+          setInteractionMode(targetMode);
+        });
+      });
+
+      // 上传/更换照片按钮（点击打开定制工坊中的照片墙管理网格，支持逐张替换默认照片或新增）
+      const uploadBtn = document.getElementById('upload-photo-btn');
+      const uploadInput = document.getElementById('photo-upload-input');
+      const singleReplaceInput = document.getElementById('single-slot-replace-input');
+
+      uploadBtn.addEventListener('click', () => {
+        document.getElementById('switch-to-compose-btn').click();
+      });
+
+      uploadInput.addEventListener('change', (e) => {
+        handleUserPhotosUpload(e.target.files);
+        uploadInput.value = '';
+      });
+
+      singleReplaceInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || APP_STATE.replacingSlotIndex < 0) return;
+        const targetIdx = APP_STATE.replacingSlotIndex;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 18) || `MEMORY ${targetIdx + 1}`;
+            replacePhotoSlotWithImage(targetIdx, img, cleanName);
+            musicBox.playWishChime();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+        singleReplaceInput.value = '';
+      });
+
+      // 绑定 4 种不同风格 3D 圣诞树造型切换按钮（主界面与定制工坊同步）
+      document.querySelectorAll('.tree-style-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyTreeStyle(btn.dataset.treeStyle);
+          musicBox.playWishChime();
+        });
+      });
+
+      // 上一张 / 下一张照片切换
+      document.getElementById('prev-photo-btn').addEventListener('click', () => {
+        const total = APP_STATE.photoFrames.length;
+        APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex - 1 + total) % total;
+        setInteractionMode(MODES.PHOTO_FOCUS, '🤏 聚焦上一张金色相框');
+      });
+
+      document.getElementById('next-photo-btn').addEventListener('click', () => {
+        const total = APP_STATE.photoFrames.length;
+        APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex + 1) % total;
+        setInteractionMode(MODES.PHOTO_FOCUS, '🤏 聚焦下一张金色相框');
+      });
+
+      // 隐藏 UI 沉浸模式 (按 H 键或点击按钮)
+      const uiLayer = document.getElementById('ui-layer');
+      const toastEl = document.getElementById('immersive-toast');
+      let toastTimeout = null;
+
+      function toggleImmersiveUI() {
+        APP_STATE.uiHidden = !APP_STATE.uiHidden;
+        uiLayer.classList.toggle('ui-hidden', APP_STATE.uiHidden);
+        if (APP_STATE.uiHidden) {
+          toastEl.classList.add('visible');
+          clearTimeout(toastTimeout);
+          toastTimeout = setTimeout(() => toastEl.classList.remove('visible'), 3200);
+        } else {
+          toastEl.classList.remove('visible');
+        }
+      }
+
+      document.getElementById('hide-ui-btn').addEventListener('click', toggleImmersiveUI);
+
+      window.addEventListener('keydown', (e) => {
+        // 如果正在输入框或文本框中输入文字，不触发快捷键
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+
+        if (e.key === 'h' || e.key === 'H') {
+          toggleImmersiveUI();
+        } else if (e.key === '1') {
+          setInteractionMode(MODES.TREE);
+        } else if (e.key === '2') {
+          setInteractionMode(MODES.NEBULA);
+        } else if (e.key === '3') {
+          setInteractionMode(MODES.PHOTO_FOCUS);
+        } else if (e.key === '4') {
+          setInteractionMode(MODES.FIREWORK);
+        } else if (e.key === 'ArrowRight') {
+          const total = APP_STATE.photoFrames.length;
+          APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex + 1) % total;
+          setInteractionMode(MODES.PHOTO_FOCUS);
+        } else if (e.key === 'ArrowLeft') {
+          const total = APP_STATE.photoFrames.length;
+          APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex - 1 + total) % total;
+          setInteractionMode(MODES.PHOTO_FOCUS);
+        }
+      });
+
+      // 绑定主题切换按钮
+      document.querySelectorAll('.theme-dot-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyTheme(btn.dataset.theme);
+          musicBox.playWishChime();
+        });
+      });
+
+      // 绑定八音盒音乐开关
+      document.getElementById('music-toggle-btn').addEventListener('click', () => {
+        musicBox.toggle();
+      });
+
+      // 绑定放飞许愿星灯弹窗
+      const wishModal = document.getElementById('wish-modal');
+      const wishInput = document.getElementById('wish-text-input');
+      document.getElementById('open-wish-btn').addEventListener('click', () => {
+        wishModal.classList.add('open');
+        setTimeout(() => wishInput.focus(), 120);
+      });
+      document.getElementById('close-wish-modal').addEventListener('click', () => {
+        wishModal.classList.remove('open');
+      });
+      wishModal.addEventListener('click', (e) => {
+        if (e.target === wishModal) wishModal.classList.remove('open');
+      });
+      function submitWish() {
+        const text = wishInput.value.trim() || '愿圣诞平安喜乐，万事胜意 ✨';
+        wishInput.value = '';
+        wishModal.classList.remove('open');
+        spawn3DWishStar(text);
+      }
+      document.getElementById('launch-wish-btn').addEventListener('click', submitWish);
+      wishInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submitWish();
+      });
+
+      // 绑定圣诞暖心信 & 专属分享链接弹窗
+      const letterModal = document.getElementById('letter-modal');
+      const readView = document.getElementById('letter-read-view');
+      const composeView = document.getElementById('letter-compose-view');
+      let typewriterTimer = null;
+
+      function openLetterModal(showCompose = false) {
+        document.getElementById('letter-modal-title').textContent = `致 ${APP_STATE.letterTo} 的圣诞信`;
+        document.getElementById('letter-from-display').textContent = `—— ${APP_STATE.letterFrom}`;
+        readView.style.display = showCompose ? 'none' : 'block';
+        composeView.style.display = showCompose ? 'block' : 'none';
+        letterModal.classList.add('open');
+
+        if (!showCompose) {
+          // 浪漫打字机逐字浮现信件内容
+          const display = document.getElementById('letter-body-display');
+          clearInterval(typewriterTimer);
+          display.textContent = '';
+          let idx = 0;
+          const fullText = APP_STATE.letterBody;
+          typewriterTimer = setInterval(() => {
+            idx++;
+            display.textContent = fullText.slice(0, idx);
+            if (idx >= fullText.length) clearInterval(typewriterTimer);
+          }, 34);
+        }
+      }
+
+      document.getElementById('open-letter-btn').addEventListener('click', () => openLetterModal(false));
+      document.getElementById('close-letter-modal').addEventListener('click', () => {
+        clearInterval(typewriterTimer);
+        letterModal.classList.remove('open');
+      });
+      letterModal.addEventListener('click', (e) => {
+        if (e.target === letterModal) {
+          clearInterval(typewriterTimer);
+          letterModal.classList.remove('open');
+        }
+      });
+
+      document.getElementById('light-tree-with-music-btn').addEventListener('click', () => {
+        clearInterval(typewriterTimer);
+        letterModal.classList.remove('open');
+        musicBox.start();
+        setInteractionMode(MODES.FIREWORK, '🎆 烟花盛典 · 点亮圣诞');
+        APP_STATE.autoTransitionToTree = true;
+      });
+
+      document.getElementById('switch-to-compose-btn').addEventListener('click', () => {
+        document.getElementById('compose-to-input').value = APP_STATE.letterTo;
+        document.getElementById('compose-blessing-input').value = document.getElementById('blessing-display').textContent;
+        document.getElementById('compose-letter-input').value = APP_STATE.letterBody;
+        document.getElementById('compose-from-input').value = APP_STATE.letterFrom;
+        renderComposePhotoGrid();
+        openLetterModal(true);
+      });
+
+      document.getElementById('back-to-read-btn').addEventListener('click', () => openLetterModal(false));
+
+      // 辅助函数：应用表单中的定制信息
+      function applyComposeFields() {
+        const to = document.getElementById('compose-to-input').value.trim() || 'XXX';
+        const blessing = document.getElementById('compose-blessing-input').value.trim() || `${to}，圣诞快乐！`;
+        const letter = document.getElementById('compose-letter-input').value.trim() || APP_STATE.letterBody;
+        const from = document.getElementById('compose-from-input').value.trim() || '一直陪着你的人';
+
+        APP_STATE.letterTo = to;
+        APP_STATE.letterBody = letter;
+        APP_STATE.letterFrom = from;
+
+        document.getElementById('blessing-display').textContent = blessing;
+        document.getElementById('blessing-input').value = blessing;
+        updateCustomBlessingPhoto(blessing);
+        return {
+          to,
+          blessing,
+          letter,
+          from,
+          theme: APP_STATE.currentTheme,
+          treeStyle: APP_STATE.currentTreeStyle
+        };
+      }
+
+      // 一键导出专属单文件 HTML（把祝福、圣诞信、主题、圣诞树造型和可更换照片墙全部打包进单个 HTML！）
+      document.getElementById('export-portable-html-btn').addEventListener('click', () => {
+        const data = applyComposeFields();
+        const serializedSlots = APP_STATE.photoSlots.map((s) => ({
+          isDefault: s.isDefault,
+          defaultIndex: s.defaultIndex,
+          title: s.title,
+          subtitle: s.subtitle,
+          customDataUrl: s.customDataUrl || null
+        }));
+        const presetPayload = {
+          ...data,
+          autoOpenLetter: true,
+          photoSlots: serializedSlots
+        };
+
+        // 克隆干净的 HTML 文档结构，移除运行时画布与弹窗打开状态
+        const clone = document.documentElement.cloneNode(true);
+        const cloneCanvas = clone.querySelector('#canvas-container');
+        if (cloneCanvas) cloneCanvas.innerHTML = '';
+        const cloneWishLayer = clone.querySelector('#wish-sky-layer');
+        if (cloneWishLayer) cloneWishLayer.innerHTML = '';
+        const clonePhotoGrid = clone.querySelector('#compose-photo-grid');
+        if (clonePhotoGrid) clonePhotoGrid.innerHTML = '';
+        const cloneLoading = clone.querySelector('#loading-screen');
+        if (cloneLoading) cloneLoading.classList.remove('fade-out');
+        clone.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.remove('open'));
+        const presetScript = clone.querySelector('#aurora-preset-config');
+        if (presetScript) {
+          presetScript.textContent = JSON.stringify(presetPayload).replace(/<\/script>/gi, '<\\/script>');
+        }
+
+        const fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
+        const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Aurora_Noel_致${data.to}的专属圣诞树.html`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        const btn = document.getElementById('export-portable-html-btn');
+        btn.textContent = '✅ 已导出专属 HTML，可直接发给 TA 打开！';
+        musicBox.playWishChime();
+        setTimeout(() => {
+          btn.textContent = '📦 导出专属单文件 HTML（发微信/QQ直接打开）';
+        }, 3200);
+      });
+
+      // 应用定制并一键复制专属 URL 链接发给 TA
+      document.getElementById('copy-share-link-btn').addEventListener('click', async () => {
+        const { to, blessing, letter, from, theme, treeStyle } = applyComposeFields();
+        const params = new URLSearchParams({ to, blessing, letter, from, theme, treeStyle });
+
+        // 本地 file:// 协议下 replaceState 可能受限，优雅捕获
+        try {
+          if (window.location.protocol !== 'file:') {
+            window.history.replaceState({}, '', `?${params.toString()}`);
+          }
+        } catch { /* ignore */ }
+
+        const btn = document.getElementById('copy-share-link-btn');
+        if (window.location.protocol === 'file:') {
+          btn.textContent = '💡 本地打开请点左侧「导出专属 HTML」发给 TA';
+          setTimeout(() => { btn.textContent = '🔗 复制网页链接'; }, 3200);
+          return;
+        }
+
+        const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          btn.textContent = '✅ 已复制链接！';
+        } catch {
+          btn.textContent = '✅ 已更新地址栏链接';
+        }
+        setTimeout(() => {
+          btn.textContent = '🔗 复制网页链接';
+        }, 2800);
+      });
+
+      // 一键保存高清圣诞纪念明信片 PNG
+      document.getElementById('postcard-btn').addEventListener('click', () => {
+        composer.render();
+        const webglDataUrl = renderer.domElement.toDataURL('image/png');
+        const img = new Image();
+        img.onload = () => {
+          const pc = document.createElement('canvas');
+          pc.width = 1200;
+          pc.height = 820;
+          const ctx = pc.getContext('2d');
+
+          // 深蓝黑金卡片底色
+          ctx.fillStyle = '#030816';
+          ctx.fillRect(0, 0, pc.width, pc.height);
+
+          // 居中绘制实时 3D 圣诞树画面
+          const pad = 34;
+          const drawW = pc.width - pad * 2;
+          const drawH = pc.height - 150;
+          const scale = Math.max(drawW / img.width, drawH / img.height);
+          const sw = img.width * scale;
+          const sh = img.height * scale;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(pad, pad, drawW, drawH);
+          ctx.clip();
+          ctx.drawImage(img, pad + (drawW - sw) / 2, pad + (drawH - sh) / 2, sw, sh);
+          ctx.restore();
+
+          // 金色双线奢华明信片边框
+          ctx.strokeStyle = '#d4af37';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(18, 18, pc.width - 36, pc.height - 36);
+          ctx.strokeStyle = 'rgba(249, 230, 179, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(pad, pad, drawW, drawH);
+
+          // 底部标题与专属祝福语落款
+          const blessingText = document.getElementById('blessing-display').textContent || 'XXX，圣诞快乐！';
+          ctx.fillStyle = '#f8e3a1';
+          ctx.font = 'bold 34px "Cinzel", serif';
+          ctx.textAlign = 'left';
+          ctx.fillText('AURORA NOEL · MERRY CHRISTMAS', pad, pc.height - 62);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '600 28px "Noto Serif SC", serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(blessingText, pc.width - pad, pc.height - 62);
+
+          const link = document.createElement('a');
+          link.download = `Aurora_Noel_${APP_STATE.letterTo}_Postcard.png`;
+          link.href = pc.toDataURL('image/png');
+          link.click();
+          musicBox.playWishChime();
+        };
+        img.src = webglDataUrl;
+      });
+
+      // 读取单文件内置预设（导出给朋友双击打开时）或 URL 定制参数
+      let presetData = {};
+      try {
+        const presetEl = document.getElementById('aurora-preset-config');
+        if (presetEl && presetEl.textContent.trim()) {
+          presetData = JSON.parse(presetEl.textContent.trim());
+        }
+      } catch { /* ignore */ }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const mergedTheme = urlParams.get('theme') || presetData.theme;
+      if (mergedTheme && THEMES[mergedTheme]) {
+        applyTheme(mergedTheme);
+      }
+
+      const mergedTreeStyle = urlParams.get('treeStyle') || presetData.treeStyle;
+      if (mergedTreeStyle && ['classic', 'spiral', 'tiered', 'crystal'].includes(mergedTreeStyle)) {
+        applyTreeStyle(mergedTreeStyle);
+      }
+
+      const mergedTo = urlParams.get('to') || presetData.to;
+      const mergedFrom = urlParams.get('from') || presetData.from;
+      const mergedLetter = urlParams.get('letter') || presetData.letter;
+      const mergedBlessing = urlParams.get('blessing') || presetData.blessing;
+
+      if (mergedTo || mergedBlessing || mergedLetter) {
+        if (mergedTo) APP_STATE.letterTo = mergedTo.slice(0, 20);
+        if (mergedFrom) APP_STATE.letterFrom = mergedFrom.slice(0, 24);
+        if (mergedLetter) APP_STATE.letterBody = mergedLetter.slice(0, 240);
+        const customBlessing = mergedBlessing || `${APP_STATE.letterTo}，圣诞快乐！`;
+        document.getElementById('blessing-display').textContent = customBlessing;
+        document.getElementById('blessing-input').value = customBlessing;
+        updateCustomBlessingPhoto(customBlessing);
+        if (presetData.autoOpenLetter || urlParams.has('to') || urlParams.has('letter')) {
+          setTimeout(() => openLetterModal(false), 750);
+        }
+      }
+
+      // 恢复单文件 HTML 中定制的照片墙槽位（含被替换的默认照片、删除与新增照片）
+      if (Array.isArray(presetData.photoSlots) && presetData.photoSlots.length > 0) {
+        // 先清空初始默认相框，按导出时的定制顺序重建
+        while (APP_STATE.photoFrames.length > 0) {
+          const f = APP_STATE.photoFrames.pop();
+          if (f.userData.photoPlane && f.userData.photoPlane.material.map) {
+            f.userData.photoPlane.material.map.dispose();
+          }
+          photoWallGroup.remove(f);
+        }
+        APP_STATE.photoSlots = [];
+
+        presetData.photoSlots.forEach((slot) => {
+          if (slot.isDefault && defaultArtCards[slot.defaultIndex]) {
+            const card = defaultArtCards[slot.defaultIndex];
+            const tex = createFramedPhotoTexture(card.draw, slot.title || card.title, slot.subtitle || card.subtitle);
+            const node = createPhotoFrameNode(tex, APP_STATE.photoFrames.length, presetData.photoSlots.length);
+            node.position.copy(node.userData.treePos);
+            photoWallGroup.add(node);
+            APP_STATE.photoFrames.push(node);
+            APP_STATE.photoSlots.push({
+              isDefault: true,
+              defaultIndex: slot.defaultIndex,
+              title: slot.title || card.title,
+              subtitle: slot.subtitle || card.subtitle,
+              customDataUrl: null,
+              previewUrl: tex.image.toDataURL('image/jpeg', 0.72)
+            });
+          } else if (slot.customDataUrl) {
+            const img = new Image();
+            img.onload = () => addImageToPhotoWall(img, slot.title || 'MEMORY');
+            img.src = slot.customDataUrl;
+          }
+        });
+        relayoutAllPhotoFrames();
+      }
+
+      // 手势自动巡礼演示开关（方便无摄像头环境一键观赏所有手势交互）
+      const demoBtn = document.getElementById('demo-gesture-btn');
+      const demoLabel = document.getElementById('demo-btn-label');
+      demoBtn.addEventListener('click', () => {
+        APP_STATE.demoGestureActive = !APP_STATE.demoGestureActive;
+        demoBtn.classList.toggle('active', APP_STATE.demoGestureActive);
+        demoLabel.textContent = APP_STATE.demoGestureActive ? '停止巡礼演示' : '手势巡礼演示';
+        const pill = document.getElementById('gesture-status-pill');
+        if (APP_STATE.demoGestureActive) {
+          pill.textContent = 'AI 虚拟手势巡礼中';
+          pill.classList.add('live');
+        } else if (!APP_STATE.cameraActive) {
+          pill.textContent = '待机 · 鼠标/触控';
+          pill.classList.remove('live');
+        }
+      });
+    }
+
+    // 鼠标/触控移动旋转场景 + 点击 3D 金色相框直接聚焦
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let isPointerDown = false;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    function initPointerInteractions() {
+      // 支持鼠标滚轮平滑缩放视角（放大近赏礼盒丝带与相框，缩小饱览极光全景）
+      window.addEventListener('wheel', (e) => {
+        if (e.target.closest('.luxury-modal')) return;
+        APP_STATE.targetCameraZ = Math.min(54, Math.max(18, APP_STATE.targetCameraZ + e.deltaY * 0.025));
+      }, { passive: true });
+
+      // 移动端单指拖拽旋转 & 双指捏合缩放支持（iOS Safari / Android / 微信浏览器丝滑触控）
+      let lastTouchX = 0, lastTouchY = 0;
+      let lastPinchDist = 0;
+
+      container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          lastTouchX = e.touches[0].clientX;
+          lastTouchY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          lastPinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', (e) => {
+        if (APP_STATE.cameraActive || APP_STATE.demoGestureActive) return;
+        if (e.touches.length === 1) {
+          const dx = e.touches[0].clientX - lastTouchX;
+          const dy = e.touches[0].clientY - lastTouchY;
+          lastTouchX = e.touches[0].clientX;
+          lastTouchY = e.touches[0].clientY;
+          APP_STATE.targetSceneRotY += dx * 0.0085;
+          APP_STATE.targetSceneRotX = Math.max(-0.55, Math.min(0.55, APP_STATE.targetSceneRotX + dy * 0.005));
+        } else if (e.touches.length === 2) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (lastPinchDist > 0) {
+            APP_STATE.targetCameraZ = Math.min(58, Math.max(18, APP_STATE.targetCameraZ - (dist - lastPinchDist) * 0.08));
+          }
+          lastPinchDist = dist;
+        }
+      }, { passive: true });
+
+      // 双击空白处复位视角
+      window.addEventListener('dblclick', (e) => {
+        if (e.target.closest('#ui-layer') || e.target.closest('.modal-backdrop')) return;
+        APP_STATE.targetCameraZ = IS_MOBILE ? 44 : 36;
+        APP_STATE.targetSceneRotX = 0.04;
+      });
+
+      window.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('#ui-layer') || e.target.closest('.modal-backdrop')) return;
+        isPointerDown = true;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        // 桌面端鼠标移动平滑旋转（触控设备改由上方 touchmove 单指拖拽处理，避免跳动）
+        if (e.pointerType === 'mouse' && !APP_STATE.cameraActive && !APP_STATE.demoGestureActive) {
+          const nx = (e.clientX / window.innerWidth) * 2 - 1;
+          const ny = (e.clientY / window.innerHeight) * 2 - 1;
+          APP_STATE.targetSceneRotY = nx * 0.95;
+          APP_STATE.targetSceneRotX = ny * 0.32;
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!isPointerDown) return;
+        isPointerDown = false;
+
+        // 判断是否为轻点（非拖拽），若是则检测是否点击了 3D 金色相框
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (dist < 6 && !e.target.closest('#ui-layer')) {
+          pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+          pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+
+          const intersects = raycaster.intersectObjects(photoWallGroup.children, true);
+          if (intersects.length > 0) {
+            let hitObj = intersects[0].object;
+            while (hitObj && hitObj.userData && hitObj.userData.photoIndex === undefined) {
+              hitObj = hitObj.parent;
+            }
+            if (hitObj && hitObj.userData && hitObj.userData.photoIndex !== undefined) {
+              APP_STATE.activePhotoIndex = hitObj.userData.photoIndex;
+              setInteractionMode(MODES.PHOTO_FOCUS, '🤏 点击聚焦金色相框');
+            }
+          }
+        }
+      });
+    }
+
+    /* ============================================================================
+     * 十一、@mediapipe/tasks-vision 实时手部追踪与手势分类器
+     * ============================================================================ */
+    let handLandmarker = null;
+    let webcamRunning = false;
+    let lastVideoTime = -1;
+
+    const videoEl = document.getElementById('webcam-video');
+    const landmarkCanvas = document.getElementById('landmark-canvas');
+    const landmarkCtx = landmarkCanvas.getContext('2d');
+
+    async function initMediaPipeHandTracking() {
+      const toggleCamBtn = document.getElementById('toggle-camera-btn');
+      const camBtnLabel = document.getElementById('camera-btn-label');
+      const statusPill = document.getElementById('gesture-status-pill');
+      const placeholder = document.getElementById('camera-placeholder');
+
+      toggleCamBtn.addEventListener('click', async () => {
+        if (webcamRunning) {
+          stopWebcam();
+          return;
+        }
+
+        try {
+          camBtnLabel.textContent = '加载手势模型...';
+          statusPill.textContent = '初始化 MediaPipe...';
+
+          if (!handLandmarker) {
+            // 动态加载 @mediapipe/tasks-vision
+            const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+            const { FilesetResolver, HandLandmarker } = visionModule;
+
+            const vision = await FilesetResolver.forVisionTasks(
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+            );
+
+            handLandmarker = await HandLandmarker.createFromOptions(vision, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+                delegate: 'GPU'
+              },
+              runningMode: 'VIDEO',
+              numHands: 1
+            });
+          }
+
+          // 请求摄像头流
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 320, height: 240, facingMode: 'user' }
+          });
+
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          videoEl.style.display = 'block';
+          placeholder.style.display = 'none';
+          webcamRunning = true;
+          APP_STATE.cameraActive = true;
+          APP_STATE.demoGestureActive = false;
+          document.getElementById('demo-gesture-btn').classList.remove('active');
+          document.getElementById('demo-btn-label').textContent = '手势巡礼演示';
+
+          toggleCamBtn.classList.add('active');
+          camBtnLabel.textContent = '关闭手势识别';
+          statusPill.textContent = '实时手部追踪中';
+          statusPill.classList.add('live');
+
+        } catch (err) {
+          console.warn('摄像头或 MediaPipe 启动提示:', err);
+          camBtnLabel.textContent = '开启手势识别';
+          statusPill.textContent = '未检测到摄像头 · 已开启虚拟演示';
+          placeholder.innerHTML = '未检测到可用摄像头权限<br/>已为您自动开启「手势巡礼演示」';
+          // 若用户设备无摄像头，优雅回退至虚拟手势演示模式
+          APP_STATE.demoGestureActive = true;
+          document.getElementById('demo-gesture-btn').classList.add('active');
+          document.getElementById('demo-btn-label').textContent = '停止巡礼演示';
+        }
+      });
+
+      function stopWebcam() {
+        webcamRunning = false;
+        APP_STATE.cameraActive = false;
+        if (videoEl.srcObject) {
+          videoEl.srcObject.getTracks().forEach((t) => t.stop());
+          videoEl.srcObject = null;
+        }
+        videoEl.style.display = 'none';
+        placeholder.style.display = 'block';
+        landmarkCtx.clearRect(0, 0, landmarkCanvas.width, landmarkCanvas.height);
+        toggleCamBtn.classList.remove('active');
+        camBtnLabel.textContent = '开启手势识别';
+        statusPill.textContent = '待机 · 鼠标/触控';
+        statusPill.classList.remove('live');
+      }
+    }
+
+    /**
+     * 解析 MediaPipe 21 个手部关键点：
+     * - 捏合手势 (PINCH): 拇指尖(4)与食指尖(8)距离很近，且其余手指相对伸展 -> 聚焦金色相框照片
+     * - 握拳手势 (FIST): 食指(8)、中指(12)、无名指(16)、小指(20)指尖均靠近掌心/指根 -> 汇聚 3D 圣诞树
+     * - 张开手掌 (OPEN_PALM): 四指与拇指完全张开伸展 -> 粒子炸开成星云效果
+     * - 手部移动 (Hand Movement): 手掌中心(9)的 X/Y 坐标驱动整个 3D 场景旋转
+     */
+    function processHandLandmarks(landmarks, timestampMs) {
+      const wrist = landmarks[0];
+      const thumbTip = landmarks[4];
+      const indexTip = landmarks[8];
+      const middleTip = landmarks[12];
+      const ringTip = landmarks[16];
+      const pinkyTip = landmarks[20];
+
+      const indexMcp = landmarks[5];
+      const middleMcp = landmarks[9];
+      const ringMcp = landmarks[13];
+      const pinkyMcp = landmarks[17];
+
+      // 1. 手部位置控制 3D 场景旋转 (镜像 X 坐标)
+      const palmX = 1.0 - middleMcp.x; // [0..1]
+      const palmY = middleMcp.y;       // [0..1]
+      APP_STATE.targetSceneRotY = (palmX - 0.5) * 2.5;
+      APP_STATE.targetSceneRotX = (palmY - 0.5) * 0.85;
+
+      // 计算手掌基准尺度（手腕到中指根部距离），用于归一化距离判断
+      const palmSize = Math.hypot(middleMcp.x - wrist.x, middleMcp.y - wrist.y) || 0.15;
+
+      // 2. 拇指与食指捏合距离
+      const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y) / palmSize;
+
+      // 3. 统计四指伸展程度（指尖到腕部距离 vs 指根到腕部距离）
+      const fingerTips = [indexTip, middleTip, ringTip, pinkyTip];
+      const fingerMcps = [indexMcp, middleMcp, ringMcp, pinkyMcp];
+      let extendedCount = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const tipToWrist = Math.hypot(fingerTips[i].x - wrist.x, fingerTips[i].y - wrist.y);
+        const mcpToWrist = Math.hypot(fingerMcps[i].x - wrist.x, fingerMcps[i].y - wrist.y);
+        if (tipToWrist > mcpToWrist * 1.32) {
+          extendedCount++;
+        }
+      }
+
+      // 判断具体手势
+      if (pinchDist < 0.36 && extendedCount >= 1) {
+        // 捏合手势：聚焦到用户照片上，如果距离上次触发超过 1.8 秒可自动切换下一张
+        if (APP_STATE.mode !== MODES.PHOTO_FOCUS) {
+          setInteractionMode(MODES.PHOTO_FOCUS, '🤏 捏合手势 · 聚焦金色相框');
+          APP_STATE.lastPinchTriggeredAt = timestampMs;
+        } else if (timestampMs - APP_STATE.lastPinchTriggeredAt > 2200) {
+          APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex + 1) % APP_STATE.photoFrames.length;
+          APP_STATE.lastPinchTriggeredAt = timestampMs;
+          updatePhotoCounterUI();
+        }
+      } else if (extendedCount === 0) {
+        // 握拳：螺旋汇聚成 3D 圣诞树
+        if (APP_STATE.mode !== MODES.TREE) {
+          setInteractionMode(MODES.TREE, '✊ 握拳手势 · 螺旋汇聚圣诞树');
+        }
+      } else if (extendedCount >= 3) {
+        // 张开手掌：粒子炸开成星云效果
+        if (APP_STATE.mode !== MODES.NEBULA) {
+          setInteractionMode(MODES.NEBULA, '🖐️ 张开手掌 · 星云散落元素');
+        }
+      }
+
+      // 在右上角画中画 Canvas 上绘制金色手部骨骼关键点
+      drawHandSkeletonOnCanvas(landmarks);
+    }
+
+    function drawHandSkeletonOnCanvas(landmarks) {
+      const ctx = landmarkCtx;
+      const w = landmarkCanvas.width;
+      const h = landmarkCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],[0,17]
+      ];
+
+      ctx.strokeStyle = 'rgba(0, 245, 212, 0.85)';
+      ctx.lineWidth = 2;
+      connections.forEach(([a, b]) => {
+        ctx.beginPath();
+        ctx.moveTo(landmarks[a].x * w, landmarks[a].y * h);
+        ctx.lineTo(landmarks[b].x * w, landmarks[b].y * h);
+        ctx.stroke();
+      });
+
+      landmarks.forEach((pt, idx) => {
+        ctx.fillStyle = (idx === 4 || idx === 8) ? '#ffd700' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pt.x * w, pt.y * h, (idx === 4 || idx === 8) ? 4 : 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    /**
+     * 虚拟手势巡礼演示（在未开启物理摄像头时，绘制虚拟手势轨迹并自动切换握拳/张开手掌/捏合/旋转）
+     */
+    function updateDemoGestureSimulation(elapsedTime, dt) {
+      APP_STATE.demoTimer += dt;
+      const cycleTime = APP_STATE.demoTimer % 18.0;
+
+      // 模拟手部平滑水平与垂直移动，带动整个 3D 场景旋转
+      APP_STATE.targetSceneRotY = Math.sin(elapsedTime * 0.55) * 0.95;
+      APP_STATE.targetSceneRotX = Math.cos(elapsedTime * 0.35) * 0.22;
+
+      if (cycleTime < 6.0) {
+        if (APP_STATE.mode !== MODES.TREE) {
+          setInteractionMode(MODES.TREE, '✊ 演示握拳 · 圣诞树汇聚');
+        }
+      } else if (cycleTime < 12.0) {
+        if (APP_STATE.mode !== MODES.NEBULA) {
+          setInteractionMode(MODES.NEBULA, '🖐️ 演示张掌 · 星云散落');
+        }
+      } else {
+        if (APP_STATE.mode !== MODES.PHOTO_FOCUS) {
+          APP_STATE.activePhotoIndex = (APP_STATE.activePhotoIndex + 1) % APP_STATE.photoFrames.length;
+          setInteractionMode(MODES.PHOTO_FOCUS, '🤏 演示捏合 · 金色相框聚焦');
+        }
+      }
+
+      // 在预览窗绘制虚拟手部光标
+      const ctx = landmarkCtx;
+      const w = landmarkCanvas.width;
+      const h = landmarkCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const cx = w * (0.5 - Math.sin(elapsedTime * 0.55) * 0.28);
+      const cy = h * (0.5 + Math.cos(elapsedTime * 0.35) * 0.22);
+
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18 + Math.sin(elapsedTime * 4) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#00f5d4';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    /* ============================================================================
+     * 十二、主渲染与粒子物理/形态插值循环 (60FPS WebGL 加速)
+     * ============================================================================ */
+    const clock = new THREE.Clock();
+    let frameCount = 0;
+    let fpsAccumTime = 0;
+    let lastRibbonUpdate = 0;
+    const fpsEl = document.getElementById('fps-counter');
+    const tempVec = new THREE.Vector3();
+    const tempQuat = new THREE.Quaternion();
+    const tempEuler = new THREE.Euler();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsedTime = clock.getElapsedTime();
+
+      // 1. FPS 性能实时监测
+      frameCount++;
+      fpsAccumTime += dt;
+      if (fpsAccumTime >= 0.5) {
+        const fps = Math.round(frameCount / fpsAccumTime);
+        fpsEl.textContent = `${fps} FPS`;
+        frameCount = 0;
+        fpsAccumTime = 0;
+      }
+
+      // 2. 更新背景流动蓝绿色极光 Shader 与礼物盒动态金色十字丝带纹理（30fps 节流降低纹理上传开销）
+      auroraSkyMat.uniforms.uTime.value = elapsedTime;
+      if (elapsedTime - lastRibbonUpdate > 0.033) {
+        updateDynamicGiftBoxTexture(elapsedTime);
+        lastRibbonUpdate = elapsedTime;
+      }
+
+      // 3. 若摄像头开启，执行 MediaPipe 实时手部检测
+      if (webcamRunning && handLandmarker && videoEl.readyState >= 2) {
+        const nowMs = performance.now();
+        if (videoEl.currentTime !== lastVideoTime) {
+          lastVideoTime = videoEl.currentTime;
+          const results = handLandmarker.detectForVideo(videoEl, nowMs);
+          if (results.landmarks && results.landmarks.length > 0) {
+            processHandLandmarks(results.landmarks[0], nowMs);
+          } else {
+            landmarkCtx.clearRect(0, 0, landmarkCanvas.width, landmarkCanvas.height);
+          }
+        }
+      } else if (APP_STATE.demoGestureActive) {
+        updateDemoGestureSimulation(elapsedTime, dt);
+      }
+
+      // 4. 初始烟花爆炸动画计时：绽放 3.1 秒后自动螺旋汇聚成 3D 圣诞树
+      if (APP_STATE.mode === MODES.FIREWORK) {
+        APP_STATE.fireworkTimer += dt;
+        if (APP_STATE.autoTransitionToTree && APP_STATE.fireworkTimer > APP_STATE.fireworkDuration) {
+          setInteractionMode(MODES.TREE, '✊ 螺旋汇聚 · 3D 圣诞树');
+        }
+      }
+
+      // 5. 场景整体跟随手部/鼠标位置平滑旋转 + 相机平滑缩放
+      const autoSpin = APP_STATE.mode === MODES.PHOTO_FOCUS ? 0.04 : 0.18;
+      APP_STATE.currentSceneRotY += (APP_STATE.targetSceneRotY - APP_STATE.currentSceneRotY) * 0.07;
+      APP_STATE.currentSceneRotX += (APP_STATE.targetSceneRotX - APP_STATE.currentSceneRotX) * 0.07;
+      camera.position.z += (APP_STATE.targetCameraZ - camera.position.z) * 0.08;
+
+      worldGroup.rotation.y = APP_STATE.currentSceneRotY + elapsedTime * autoSpin;
+      worldGroup.rotation.x = APP_STATE.currentSceneRotX;
+      worldGroup.updateMatrixWorld();
+
+      // 5.5 螺旋金色流光灯带平滑淡入/淡出 + 梦幻飘雪 + 3D 许愿星灯飞行动画
+      const garlandTargetOp = APP_STATE.mode === MODES.TREE ? 0.72 : 0.0;
+      spiralGarland.mat.opacity += (garlandTargetOp - spiralGarland.mat.opacity) * 0.08;
+      spiralGarland.mesh.visible = spiralGarland.mat.opacity > 0.02;
+
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const sm = snowMeta[i];
+        let sy = snowPositions[i * 3 + 1] - sm.fallSpeed * dt;
+        if (sy < -20) sy = 22;
+        snowPositions[i * 3] += Math.sin(elapsedTime * sm.swaySpeed + sm.phase) * sm.swayAmp * dt;
+        snowPositions[i * 3 + 1] = sy;
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+
+      for (let i = activeWishStars.length - 1; i >= 0; i--) {
+        const ws = activeWishStars[i];
+        ws.progress += dt * 0.28;
+        if (ws.progress >= 1.0) {
+          worldGroup.remove(ws.mesh);
+          activeWishStars.splice(i, 1);
+          // 抵达树顶星时令树顶星闪耀脉冲
+          topStarGroup.scale.setScalar(1.45);
+        } else {
+          const t = ws.progress;
+          const r = (1.0 - t) * (CONFIG.TREE_BASE_RADIUS + 2.5);
+          const ang = ws.startAngle + t * Math.PI * 6.0;
+          ws.mesh.position.set(
+            Math.cos(ang) * r,
+            CONFIG.TREE_Y_OFFSET + t * (CONFIG.TREE_HEIGHT + 1.2),
+            Math.sin(ang) * r
+          );
+          ws.mesh.rotation.y += dt * 4.5;
+          const sc = 1.0 + Math.sin(t * Math.PI) * 0.65;
+          ws.mesh.scale.setScalar(sc);
+        }
+      }
+
+      // 6. 树顶 3D 星星旋转与呼吸辉光动画
+      topStarParts.starMesh.rotation.y = elapsedTime * 0.9;
+      topStarParts.ring1.rotation.z = elapsedTime * 0.7;
+      topStarParts.ring2.rotation.x = elapsedTime * 0.5;
+      const starTargetScale = (APP_STATE.mode === MODES.TREE) ? 1.0 : 0.45;
+      topStarGroup.scale.lerp(new THREE.Vector3(starTargetScale, starTargetScale, starTargetScale), 0.08);
+
+      // 7. 更新 1500 个主体粒子（礼物盒、圣诞球、糖果棍、发光圆点）
+      for (let i = 0; i < CONFIG.MAIN_PARTICLE_COUNT; i++) {
+        const p = mainParticles[i];
+
+        if (APP_STATE.mode === MODES.FIREWORK) {
+          // 烟花爆炸式散开动力学：初速度向外喷射 + 空气阻力减速 + 微重力下坠
+          const drag = Math.exp(-APP_STATE.fireworkTimer * 1.25);
+          p.currentPos.x += p.fireworkVel.x * drag * dt;
+          p.currentPos.y += (p.fireworkVel.y * drag - 2.6 * APP_STATE.fireworkTimer) * dt;
+          p.currentPos.z += p.fireworkVel.z * drag * dt;
+        } else if (APP_STATE.mode === MODES.TREE) {
+          // 握拳：粒子沿螺旋轨迹汇聚成完整的圆锥形 3D 圣诞树
+          const distToTarget = p.currentPos.distanceTo(p.treePos);
+          if (distToTarget > 0.6) {
+            // 附加螺旋切向旋流，呈现明显的螺旋汇聚视觉效果
+            const swirlAngle = 0.095 * Math.min(distToTarget * 0.25, 1.0);
+            const cosA = Math.cos(swirlAngle);
+            const sinA = Math.sin(swirlAngle);
+            const nx = p.currentPos.x * cosA - p.currentPos.z * sinA;
+            const nz = p.currentPos.x * sinA + p.currentPos.z * cosA;
+            p.currentPos.x = nx;
+            p.currentPos.z = nz;
+          }
+          // 呼吸微动
+          const floatOffset = Math.sin(elapsedTime * 2.0 + p.phase) * 0.08;
+          tempVec.set(p.treePos.x, p.treePos.y + floatOffset, p.treePos.z);
+          p.currentPos.lerp(tempVec, 0.075);
+        } else if (APP_STATE.mode === MODES.NEBULA) {
+          // 张开手掌：粒子炸开成星云效果，散落大量圣诞元素并缓慢公转
+          const orbitTheta = elapsedTime * 0.14 + p.phase * 0.2;
+          const cosO = Math.cos(orbitTheta);
+          const sinO = Math.sin(orbitTheta);
+          tempVec.set(
+            p.nebulaPos.x * cosO - p.nebulaPos.z * sinO,
+            p.nebulaPos.y + Math.sin(elapsedTime * 1.5 + p.phase) * 0.55,
+            p.nebulaPos.x * sinO + p.nebulaPos.z * cosO
+          );
+          p.currentPos.lerp(tempVec, 0.055);
+        } else if (APP_STATE.mode === MODES.PHOTO_FOCUS) {
+          // 捏合手势：粒子退向四周形成金色散景光环，烘托中央聚焦的金色相框照片
+          tempVec.set(
+            p.focusHaloPos.x,
+            p.focusHaloPos.y + Math.sin(elapsedTime + p.phase) * 0.35,
+            p.focusHaloPos.z
+          );
+          p.currentPos.lerp(tempVec, 0.065);
+        }
+
+        // 自转更新
+        p.rotation.x += p.rotSpeed.x * dt * 0.45;
+        p.rotation.y += p.rotSpeed.y * dt * 0.45;
+
+        dummy.position.copy(p.currentPos);
+        // 在圣诞树模式下，礼物盒与糖果棍保持优雅直立微倾；在星云模式下自由翻滚
+        if (APP_STATE.mode === MODES.TREE && (p.type === 'GIFT' || p.type === 'CANDY')) {
+          dummy.rotation.set(
+            Math.sin(elapsedTime + p.phase) * 0.08,
+            p.rotation.y,
+            Math.cos(elapsedTime + p.phase) * 0.08
+          );
+        } else {
+          dummy.rotation.copy(p.rotation);
+        }
+
+        const pulseScale = p.baseScale * (0.94 + 0.12 * Math.sin(elapsedTime * 2.6 + p.phase));
+        dummy.scale.setScalar(pulseScale);
+        dummy.updateMatrix();
+
+        if (p.type === 'GIFT') giftBoxMesh.setMatrixAt(p.instanceIndex, dummy.matrix);
+        else if (p.type === 'BAUBLE') baubleMesh.setMatrixAt(p.instanceIndex, dummy.matrix);
+        else if (p.type === 'CANDY') candyCaneMesh.setMatrixAt(p.instanceIndex, dummy.matrix);
+        else glowOrbMesh.setMatrixAt(p.instanceIndex, dummy.matrix);
+
+        // 同步更新开启了 sizeAttenuation 的 1500 个发光点精灵坐标
+        mainPointsPositions[i * 3] = p.currentPos.x;
+        mainPointsPositions[i * 3 + 1] = p.currentPos.y;
+        mainPointsPositions[i * 3 + 2] = p.currentPos.z;
+      }
+
+      giftBoxMesh.instanceMatrix.needsUpdate = true;
+      baubleMesh.instanceMatrix.needsUpdate = true;
+      candyCaneMesh.instanceMatrix.needsUpdate = true;
+      glowOrbMesh.instanceMatrix.needsUpdate = true;
+      mainPointsGeo.attributes.position.needsUpdate = true;
+
+      // 8. 更新 2500 个尘埃粒子螺旋漂浮动画
+      for (let i = 0; i < CONFIG.DUST_PARTICLE_COUNT; i++) {
+        const dv = dustVelocities[i];
+        dv.angle += dv.orbitSpeed * dt;
+        let y = dustPositions[i * 3 + 1] + dv.speedY * dt;
+        if (y > 18.0) y = -16.0;
+
+        const rSpread = APP_STATE.mode === MODES.NEBULA ? 1.35 : 1.0;
+        dustPositions[i * 3] = Math.cos(dv.angle) * dv.radius * rSpread;
+        dustPositions[i * 3 + 1] = y;
+        dustPositions[i * 3 + 2] = Math.sin(dv.angle) * dv.radius * rSpread;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+
+      // 9. 更新金色相框照片墙位置与朝向（在 PHOTO_FOCUS 模式下将选中照片平滑移至镜头正前方）
+      const activeIdx = APP_STATE.activePhotoIndex % Math.max(APP_STATE.photoFrames.length, 1);
+      // 将世界坐标中的镜头前方点逆变换到 worldGroup 局部坐标系，确保聚焦的照片始终正对玩家
+      const worldFocusPoint = new THREE.Vector3(0, 1.2, 23.5);
+      worldGroup.worldToLocal(worldFocusPoint);
+
+      APP_STATE.photoFrames.forEach((frame, idx) => {
+        if (APP_STATE.mode === MODES.PHOTO_FOCUS && idx === activeIdx) {
+          // 当前聚焦的金色相框照片放大并移动到镜头正前方
+          frame.position.lerp(worldFocusPoint, 0.09);
+          frame.scale.lerp(new THREE.Vector3(2.15, 2.15, 2.15), 0.09);
+          // 令相框始终面向相机
+          frame.lookAt(camera.position);
+        } else if (APP_STATE.mode === MODES.NEBULA || APP_STATE.mode === MODES.FIREWORK) {
+          frame.position.lerp(frame.userData.nebulaPos, 0.06);
+          frame.scale.lerp(new THREE.Vector3(0.95, 0.95, 0.95), 0.08);
+          frame.lookAt(camera.position);
+        } else {
+          // 圣诞树模式：作为圣诞树的一部分环绕悬挂在树冠表面
+          frame.position.lerp(frame.userData.treePos, 0.075);
+          const targetScale = APP_STATE.mode === MODES.PHOTO_FOCUS ? 0.55 : 0.85;
+          frame.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
+
+          // 朝向圣诞树外侧法线方向并略微摆动
+          const outwardAngle = frame.userData.treeAngle;
+          tempEuler.set(0.12, -outwardAngle + Math.PI / 2, Math.sin(elapsedTime * 1.5 + idx) * 0.05);
+          tempQuat.setFromEuler(tempEuler);
+          frame.quaternion.slerp(tempQuat, 0.08);
+        }
+      });
+
+      // 10. 执行带 UnrealBloomPass 辉光的后期合成渲染
+      composer.render();
+    }
+
+    /* ============================================================================
+     * 十三、响应式窗口缩放处理与启动入口
+     * ============================================================================ */
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isPortraitMobile = w <= 768 && h > w;
+      camera.aspect = w / h;
+      camera.position.y = isPortraitMobile ? 4.2 : 1.5;
+      if (isPortraitMobile && APP_STATE.targetCameraZ < 52) {
+        APP_STATE.targetCameraZ = 56;
+      } else if (!isPortraitMobile && APP_STATE.targetCameraZ > 48) {
+        APP_STATE.targetCameraZ = 36;
+      }
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
+    });
+
+    // 启动初始化并淡出加载屏
+    initHeaderAndBlessingUI();
+    initUIBindings();
+    initPointerInteractions();
+    initMediaPipeHandTracking();
+    animate();
+
+    const loadingScreen = document.getElementById('loading-screen');
+    if (loadingScreen) {
+      setTimeout(() => loadingScreen.classList.add('fade-out'), 260);
+    }
+  </script>
+</body>
+</html>
