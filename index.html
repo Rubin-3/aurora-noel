@@ -1083,59 +1083,6 @@
       overflow: hidden;
     }
 
-    /* 底部同步动态歌词条（精准置于底部左右面板之间空隙，零遮挡，按 H 隐藏 UI 时同步隐藏） */
-    #lyrics-bar {
-      position: absolute;
-      bottom: 26px;
-      right: 365px;
-      width: 340px;
-      padding: 10px 16px;
-      border-radius: 14px;
-      background: rgba(6, 15, 34, 0.62);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(212, 175, 55, 0.42);
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(212, 175, 55, 0.08);
-      text-align: center;
-      pointer-events: auto;
-      cursor: pointer;
-      opacity: 0;
-      transition: opacity 0.4s ease, transform 0.4s ease;
-    }
-
-    #lyrics-bar.visible {
-      opacity: 1;
-    }
-
-    .lyric-song-tag {
-      font-size: 0.65rem;
-      letter-spacing: 0.14em;
-      color: var(--aurora-cyan);
-      margin-bottom: 3px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .lyric-line-main {
-      font-family: 'Cinzel', 'Noto Serif SC', serif;
-      font-size: 0.86rem;
-      font-weight: 700;
-      color: #fff5cf;
-      text-shadow: 0 0 12px rgba(212, 175, 55, 0.55);
-      line-height: 1.35;
-      min-height: 1.2em;
-    }
-
-    .lyric-line-sub {
-      font-family: 'Noto Serif SC', serif;
-      font-size: 0.74rem;
-      color: rgba(247, 242, 231, 0.78);
-      margin-top: 2px;
-      line-height: 1.3;
-      min-height: 1.1em;
-    }
-
     .floating-wish-ribbon {
       position: absolute;
       left: 50%;
@@ -1278,23 +1225,6 @@
 
       .guide-panel {
         display: none;
-      }
-
-      #lyrics-bar {
-        left: 50%;
-        right: auto;
-        transform: translateX(-50%);
-        width: min(350px, calc(100vw - 24px));
-        bottom: calc(222px + env(safe-area-inset-bottom, 0px));
-        padding: 7px 12px;
-      }
-
-      .lyric-line-main {
-        font-size: 0.78rem;
-      }
-
-      .lyric-line-sub {
-        font-size: 0.68rem;
       }
     }
   </style>
@@ -1539,13 +1469,6 @@
         <span>按 <span class="kbd-tag">H</span> 键隐藏所有 UI 获得沉浸体验</span>
       </div>
     </aside>
-
-    <!-- 底部居中：同步双语圣诞歌词浮窗 -->
-    <div id="lyrics-bar" title="点击切换下一首圣诞歌曲">
-      <div class="lyric-song-tag" id="lyric-song-tag">♪ NOW PLAYING · ALL I WANT FOR CHRISTMAS IS YOU</div>
-      <div class="lyric-line-main" id="lyric-line-main">All I want for Christmas is you ♪</div>
-      <div class="lyric-line-sub" id="lyric-line-sub">这个圣诞，我只想要你在身旁</div>
-    </div>
   </div>
 
   <!-- 飘浮许愿星灯祝福条层 -->
@@ -4216,17 +4139,6 @@
       });
       document.getElementById('music-next-btn').addEventListener('click', () => {
         musicBox.nextTrack();
-      });
-      document.getElementById('lyrics-bar').addEventListener('click', () => {
-        if (musicBox.playMode === 'real_songs' && musicBox.realSongs.length === 0) {
-          openMusicModal();
-          return;
-        }
-        if (musicBox.ctx && musicBox.ctx.state === 'suspended') {
-          musicBox.ctx.resume().then(() => musicBox.updateLyricsDisplay());
-        } else {
-          musicBox.nextTrack();
-        }
       });
 
       const musicModal = document.getElementById('music-modal');
