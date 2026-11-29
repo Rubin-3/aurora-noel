@@ -827,6 +827,62 @@
       margin-top: 4px;
     }
 
+    /* 音乐播放器弹窗样式 */
+    .music-mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .music-mode-tab {
+      padding: 9px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.74rem;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.22s ease;
+    }
+
+    .music-mode-tab.active, .music-mode-tab:hover {
+      border-color: var(--gold-bright);
+      background: rgba(212, 175, 55, 0.24);
+      color: #fff8e2;
+    }
+
+    .playlist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 210px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+
+    .playlist-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: rgba(2, 8, 20, 0.68);
+      border: 1px solid rgba(212, 175, 55, 0.24);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .playlist-row.active, .playlist-row:hover {
+      border-color: var(--gold-bright);
+      background: rgba(212, 175, 55, 0.16);
+      color: #fff6d6;
+    }
+
     .modal-backdrop.open .luxury-modal {
       transform: translateY(0) scale(1);
     }
@@ -1027,6 +1083,59 @@
       overflow: hidden;
     }
 
+    /* 底部同步动态歌词条（精准置于底部左右面板之间空隙，零遮挡，按 H 隐藏 UI 时同步隐藏） */
+    #lyrics-bar {
+      position: absolute;
+      bottom: 26px;
+      right: 365px;
+      width: 340px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(6, 15, 34, 0.62);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(212, 175, 55, 0.42);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(212, 175, 55, 0.08);
+      text-align: center;
+      pointer-events: auto;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    #lyrics-bar.visible {
+      opacity: 1;
+    }
+
+    .lyric-song-tag {
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      color: var(--aurora-cyan);
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lyric-line-main {
+      font-family: 'Cinzel', 'Noto Serif SC', serif;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #fff5cf;
+      text-shadow: 0 0 12px rgba(212, 175, 55, 0.55);
+      line-height: 1.35;
+      min-height: 1.2em;
+    }
+
+    .lyric-line-sub {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 0.74rem;
+      color: rgba(247, 242, 231, 0.78);
+      margin-top: 2px;
+      line-height: 1.3;
+      min-height: 1.1em;
+    }
+
     .floating-wish-ribbon {
       position: absolute;
       left: 50%;
@@ -1170,6 +1279,23 @@
       .guide-panel {
         display: none;
       }
+
+      #lyrics-bar {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(350px, calc(100vw - 24px));
+        bottom: calc(222px + env(safe-area-inset-bottom, 0px));
+        padding: 7px 12px;
+      }
+
+      .lyric-line-main {
+        font-size: 0.78rem;
+      }
+
+      .lyric-line-sub {
+        font-size: 0.68rem;
+      }
     }
   </style>
 </head>
@@ -1278,10 +1404,20 @@
     <!-- 右上角：功能按钮与 MediaPipe 手势识别预览窗 -->
     <div class="top-right-panel">
       <div class="action-toolbar">
-        <button class="gold-btn" id="music-toggle-btn" type="button" title="Web Audio 圣诞八音盒（零外部音频）">
+        <button class="gold-btn" id="music-toggle-btn" type="button" title="播放 / 暂停圣诞音乐">
           <span>🎵</span>
-          <span id="music-btn-label">八音盒</span>
+          <span id="music-btn-label">圣诞歌单</span>
         </button>
+
+        <button class="gold-btn" id="music-next-btn" type="button" title="切换下一首歌曲" style="padding:8px 10px;">
+          <span>⏭️</span>
+        </button>
+
+        <button class="gold-btn" id="open-music-modal-btn" type="button" title="切换八音盒伴奏 / 真人原声 MP3 歌曲模式">
+          <span>🎤</span>
+          <span>选歌·模式</span>
+        </button>
+        <input type="file" id="mp3-upload-input" multiple accept="audio/*" style="display:none;" />
 
         <button class="gold-btn" id="open-wish-btn" type="button" title="放飞 3D 金色许愿星灯">
           <span>🌠</span>
@@ -1403,6 +1539,13 @@
         <span>按 <span class="kbd-tag">H</span> 键隐藏所有 UI 获得沉浸体验</span>
       </div>
     </aside>
+
+    <!-- 底部居中：同步双语圣诞歌词浮窗 -->
+    <div id="lyrics-bar" title="点击切换下一首圣诞歌曲">
+      <div class="lyric-song-tag" id="lyric-song-tag">♪ NOW PLAYING · ALL I WANT FOR CHRISTMAS IS YOU</div>
+      <div class="lyric-line-main" id="lyric-line-main">All I want for Christmas is you ♪</div>
+      <div class="lyric-line-sub" id="lyric-line-sub">这个圣诞，我只想要你在身旁</div>
+    </div>
   </div>
 
   <!-- 飘浮许愿星灯祝福条层 -->
@@ -1452,7 +1595,13 @@
         </div>
 
         <div class="modal-form-group">
-          <label class="modal-label">3. 定制照片墙（默认 6 张均可逐张点击「更换」为你的照片）</label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <label class="modal-label" style="margin-bottom:0;" id="compose-photo-count-label">3. 定制照片墙（默认 6 张可逐张替换，支持继续新增更多照片）</label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="slot-mini-btn" id="batch-add-photos-btn" style="padding:4px 9px;font-size:0.7rem;">＋ 批量新增照片</button>
+              <button type="button" class="slot-mini-btn" id="reset-default-photos-btn" style="padding:4px 9px;font-size:0.7rem;background:rgba(255,255,255,0.08);">↺ 恢复默认6张</button>
+            </div>
+          </div>
           <div class="photo-manager-grid" id="compose-photo-grid"></div>
         </div>
 
@@ -1474,6 +1623,42 @@
           <button class="gold-btn" id="copy-share-link-btn" type="button">🔗 复制网页链接</button>
           <button class="gold-btn" id="back-to-read-btn" type="button">返回信件</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：圣诞音乐盒模式切换 & 原声歌曲歌单管理器 -->
+  <div class="modal-backdrop" id="music-modal">
+    <div class="luxury-modal" style="max-width:480px;">
+      <button class="modal-close-btn" id="close-music-modal" type="button">✕</button>
+      <div class="wax-seal-badge" style="background:radial-gradient(circle at 35% 35%, #00f5d4 0%, #0e6f8c 70%, #05263b 100%);">🎧</div>
+      <h2 class="modal-heading">圣诞音乐播放器</h2>
+      <p class="modal-sub">自由切换「八音盒伴奏 / 真人原声 MP3 歌曲」</p>
+
+      <!-- 两种播放模式切换 -->
+      <div class="music-mode-tabs">
+        <button type="button" class="music-mode-tab active" data-music-mode="musicbox">🎼 八音盒伴奏</button>
+        <button type="button" class="music-mode-tab" data-music-mode="real_songs">🎤 真人原声歌曲</button>
+      </div>
+
+      <!-- 模式 A / B：内置 7 首热门圣诞歌单 -->
+      <div id="musicbox-playlist-panel">
+        <div class="playlist-list" id="builtin-playlist-list"></div>
+      </div>
+
+      <!-- 模式 C：真人原声 MP3 / 音频歌曲列表（支持本地上传多首或添加在线 MP3 链接） -->
+      <div id="realsongs-playlist-panel" style="display:none;">
+        <div class="playlist-list" id="real-songs-list"></div>
+        <div class="modal-form-group" style="display:flex;gap:6px;margin-bottom:10px;">
+          <input type="text" class="modal-input" id="custom-audio-url-input" placeholder="粘贴在线 MP3 / 音频直链（选填）..." />
+          <button type="button" class="slot-mini-btn" id="add-audio-url-btn" style="padding:6px 10px;font-size:0.74rem;">＋ 添加链接</button>
+        </div>
+        <div class="modal-actions" style="margin-bottom:8px;">
+          <button type="button" class="primary-gold-btn" id="upload-mp3-btn">🎵 导入本地原声歌曲 (MP3 / M4A / WAV)</button>
+        </div>
+        <p style="font-size:0.72rem;color:var(--text-muted);text-align:center;line-height:1.5;">
+          支持一次选择多首圣诞原声歌曲自动轮播；若使用 GitHub Pages，可将 MP3 上传到仓库后粘贴链接，或导入本地音频立即畅听！
+        </p>
       </div>
     </div>
   </div>
@@ -2874,114 +3059,609 @@
     }
 
     /* ============================================================================
-     * 八（音乐）、Web Audio API 圣诞八音盒合成器（零外部音频文件）
+     * 八（音乐）、专业级硬件时钟前瞻调度圣诞音乐播放器 (Hardware-Clock Lookahead Audio Engine)
+     * - 采用 Web Audio API 独立音频硬件线程 + 300ms 前瞻缓冲预调度，彻底隔离 WebGL 与 MediaPipe 主线程负载
+     * - 内置柔和音乐厅混响 (ConvolverNode) + 动态压缩防爆音 (DynamicsCompressorNode)，达到音乐播放器级流畅听感
+     * - 按全球热度排序轮播 7 首热门圣诞歌曲，支持中英双语精准同步歌词
      * ============================================================================ */
     class ChristmasMusicBox {
       constructor() {
         this.ctx = null;
+        this.masterGain = null;
+        this.dryGain = null;
+        this.wetGain = null;
         this.isPlaying = false;
-        this.timer = null;
-        this.stepIndex = 0;
 
-        // 经典圣诞旋律音符表（《We Wish You a Merry Christmas》+《Jingle Bells》片段）
+        // 专业前瞻调度参数：每 50ms 扫描一次，提前 0.32 秒把音符精确写入音频硬件时间轴
+        this.schedulerInterval = null;
+        this.lookaheadMs = 50;
+        this.scheduleAheadSec = 0.32;
+        this.nextNoteTime = 0;
+
+        this.trackIndex = 0;
+        this.stepIndex = 0;
+        this.activeNodes = new Set();
+        this.scheduledLyricTimers = [];
+        this.lastLyricKey = '';
+
+        // 两种音乐模式：'musicbox'（八音盒伴奏） | 'real_songs'（真人原声 MP3 歌曲）
+        this.playMode = 'musicbox';
+        this.realSongs = [];          // 存放 { title, url, isLocal }
+        this.realSongIndex = 0;
+        this.audioEl = new Audio();
+        this.audioEl.preload = 'auto';
+        this.audioEl.volume = 0.85;
+        this.audioEl.addEventListener('ended', () => {
+          if (this.isPlaying && this.playMode === 'real_songs' && this.realSongs.length > 0) {
+            this.realSongIndex = (this.realSongIndex + 1) % this.realSongs.length;
+            this.playCurrentRealSong();
+          }
+        });
+        this.audioEl.addEventListener('error', () => {
+          if (this.playMode === 'real_songs' && this.realSongs.length > 1) {
+            this.realSongIndex = (this.realSongIndex + 1) % this.realSongs.length;
+            this.playCurrentRealSong();
+          }
+        });
+
+        // 完整音高频率表（含低音和弦伴奏与高音清脆旋律）
         const N = {
-          C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
-          C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
+          R: 0,
+          C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, Bb3: 233.08, B3: 246.94,
+          C4: 261.63, Cs4: 277.18, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Gs4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+          C5: 523.25, Cs5: 554.37, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880.00, B5: 987.77
         };
-        this.melody = [
-          // We Wish You a Merry Christmas
-          [N.D4, 0.36], [N.G4, 0.36], [N.G4, 0.18], [N.A4, 0.18], [N.G4, 0.18], [N.F4, 0.18],
-          [N.E4, 0.36], [N.E4, 0.36], [N.E4, 0.36], [N.A4, 0.36], [N.A4, 0.18], [N.B4, 0.18],
-          [N.A4, 0.18], [N.G4, 0.18], [N.F4, 0.36], [N.D4, 0.36], [N.D4, 0.36], [N.B4, 0.36],
-          [N.B4, 0.18], [N.C5, 0.18], [N.B4, 0.18], [N.A4, 0.18], [N.G4, 0.36], [N.E4, 0.36],
-          [N.D4, 0.18], [N.D4, 0.18], [N.E4, 0.36], [N.A4, 0.36], [N.F4, 0.36], [N.G4, 0.72],
-          // Jingle Bells Chorus
-          [N.E5, 0.28], [N.E5, 0.28], [N.E5, 0.56], [N.E5, 0.28], [N.E5, 0.28], [N.E5, 0.56],
-          [N.E5, 0.28], [N.G5, 0.28], [N.C5, 0.36], [N.D5, 0.18], [N.E5, 0.85],
-          [N.F5, 0.28], [N.F5, 0.28], [N.F5, 0.36], [N.F5, 0.18], [N.F5, 0.28], [N.E5, 0.28],
-          [N.E5, 0.28], [N.E5, 0.18], [N.E5, 0.28], [N.D5, 0.28], [N.D5, 0.28], [N.E5, 0.28],
-          [N.D5, 0.52], [N.G5, 0.65]
+
+        // 7 首热门圣诞神曲歌单（按热度排序，含同步双语动态歌词！）
+        this.tracks = [
+          {
+            title: 'All I Want for Christmas Is You',
+            shortTitle: 'All I Want...',
+            lyrics: [
+              { step: 0, en: '✨ Sparkling Christmas Bells Intro ♪', zh: '圣诞铃声璀璨前奏 · 极光点亮冬夜' },
+              { step: 15, en: "I don't want a lot for Christmas,", zh: '这个圣诞，我所求并不多' },
+              { step: 22, en: 'There is just one thing I need ♪', zh: '唯有一件事是我满心期盼' },
+              { step: 28, en: 'Make my wish come true,', zh: '愿我的心愿在此刻成真' },
+              { step: 36, en: 'All I want for Christmas is you ♪', zh: '这个圣诞，我只想要你在身旁' }
+            ],
+            notes: [
+              [N.G4, 0.22, N.G3], [N.B4, 0.22, 0], [N.D5, 0.22, 0], [N.Fs5, 0.22, N.D3],
+              [N.G5, 0.32, N.G3], [N.Fs5, 0.22, 0], [N.E5, 0.22, 0], [N.D5, 0.42, N.B3],
+              [N.A4, 0.22, N.C3], [N.C5, 0.22, 0], [N.E5, 0.22, 0], [N.G5, 0.28, N.E3],
+              [N.Fs5, 0.24, N.D3], [N.E5, 0.24, 0], [N.D5, 0.44, N.A3],
+              [N.G4, 0.24, N.G3], [N.A4, 0.24, 0], [N.B4, 0.26, 0], [N.D5, 0.34, N.B3],
+              [N.B4, 0.22, 0], [N.A4, 0.22, 0], [N.G4, 0.42, N.G3],
+              [N.E4, 0.24, N.C3], [N.G4, 0.24, 0], [N.C5, 0.28, 0], [N.B4, 0.26, N.G3],
+              [N.A4, 0.26, N.D3], [N.G4, 0.48, N.G3],
+              [N.D5, 0.26, N.B3], [N.E5, 0.26, 0], [N.D5, 0.24, 0], [N.B4, 0.32, N.G3],
+              [N.C5, 0.26, N.C3], [N.D5, 0.26, 0], [N.C5, 0.24, 0], [N.A4, 0.34, N.D3],
+              [N.B4, 0.24, N.G3], [N.C5, 0.24, 0], [N.D5, 0.28, 0], [N.G5, 0.36, N.B3],
+              [N.E5, 0.28, N.C3], [N.D5, 0.28, N.D3], [N.G4, 0.72, N.G3]
+            ]
+          },
+          {
+            title: 'Last Christmas',
+            shortTitle: 'Last Xmas',
+            lyrics: [
+              { step: 0, en: 'Last Christmas, I gave you my heart ♪', zh: '去年圣诞，我将真心交付于你' },
+              { step: 8, en: 'But the very next day, you gave it away', zh: '思念在雪夜里轻轻回响' },
+              { step: 17, en: 'This year, to save me from tears ♪', zh: '今年圣诞，愿温柔与欢笑常伴' },
+              { step: 25, en: "I'll give it to someone special ✨", zh: '把最真挚的爱送给最特别的你' }
+            ],
+            notes: [
+              [N.E5, 0.42, N.C3], [N.E5, 0.24, 0], [N.D5, 0.48, N.G3], [N.A4, 0.24, 0],
+              [N.E5, 0.24, N.A3], [N.E5, 0.24, 0], [N.F5, 0.24, 0], [N.D5, 0.56, N.E3],
+              [N.D5, 0.24, N.D3], [N.D5, 0.24, 0], [N.E5, 0.24, 0], [N.F5, 0.28, N.A3],
+              [N.E5, 0.24, 0], [N.D5, 0.24, 0], [N.C5, 0.26, N.G3], [N.B4, 0.26, 0], [N.C5, 0.52, N.C3],
+              [N.E5, 0.42, N.C3], [N.E5, 0.24, 0], [N.D5, 0.48, N.G3], [N.A4, 0.24, 0],
+              [N.E5, 0.24, N.A3], [N.F5, 0.24, 0], [N.E5, 0.24, 0], [N.D5, 0.52, N.E3],
+              [N.D5, 0.24, N.D3], [N.E5, 0.24, 0], [N.F5, 0.26, N.F3], [N.E5, 0.26, 0],
+              [N.D5, 0.26, N.G3], [N.C5, 0.26, 0], [N.C5, 0.72, N.C3]
+            ]
+          },
+          {
+            title: 'Snowman (Sia · 暖冬雪人)',
+            shortTitle: 'Snowman ⛄',
+            lyrics: [
+              { step: 0, en: "Don't cry, snowman, not in front of me ♪", zh: '别哭呀小雪人，别在我面前融化' },
+              { step: 8, en: "Who'll catch your tears if you can't catch me?", zh: '在这个暖冬里，让我紧紧牵住你' },
+              { step: 16, en: 'I want you to know that I am never leaving ♪', zh: '我想让你知道，我永远不会离开' },
+              { step: 24, en: "Cause I'm Mrs. Snow, 'til death we'll be freezing ⛄", zh: '愿岁岁年年，与你共赴每一场浪漫白雪' }
+            ],
+            notes: [
+              [N.E5, 0.34, N.C3], [N.D5, 0.22, 0], [N.C5, 0.34, N.E3], [N.G4, 0.24, 0],
+              [N.A4, 0.34, N.F3], [N.C5, 0.24, 0], [N.D5, 0.34, N.G3], [N.C5, 0.52, N.C3],
+              [N.E5, 0.32, N.A3], [N.D5, 0.22, 0], [N.C5, 0.32, N.E3], [N.A4, 0.24, 0],
+              [N.G4, 0.34, N.F3], [N.A4, 0.24, 0], [N.B4, 0.34, N.G3], [N.C5, 0.54, N.C3],
+              [N.G5, 0.32, N.C3], [N.E5, 0.22, 0], [N.F5, 0.32, N.F3], [N.E5, 0.22, 0],
+              [N.D5, 0.32, N.G3], [N.C5, 0.22, 0], [N.D5, 0.34, N.E3], [N.E5, 0.48, N.A3],
+              [N.F5, 0.32, N.F3], [N.E5, 0.22, 0], [N.D5, 0.32, N.G3], [N.C5, 0.24, 0],
+              [N.B4, 0.32, N.G3], [N.D5, 0.24, 0], [N.C5, 0.78, N.C3]
+            ]
+          },
+          {
+            title: 'Santa Tell Me (圣诞老人告诉我)',
+            shortTitle: 'Santa Tell Me',
+            lyrics: [
+              { step: 0, en: "Santa, tell me if you're really there ♪", zh: '圣诞老人，告诉我你是否真的在这里' },
+              { step: 8, en: "Don't make me fall in love again...", zh: '请把最甜蜜的冬日心动留在这个夜晚' },
+              { step: 16, en: 'Santa, tell me if he really cares ♪', zh: '星光闪烁，诉说着满心欢喜与期盼' },
+              { step: 24, en: "Cause I can't give it all away if he won't be here ✨", zh: '愿明年的圣诞树下，依然有你温柔相伴' }
+            ],
+            notes: [
+              [N.B4, 0.24, N.G3], [N.D5, 0.24, 0], [N.G5, 0.34, N.B3], [N.Fs5, 0.22, 0],
+              [N.E5, 0.28, N.E3], [N.D5, 0.24, 0], [N.B4, 0.34, N.G3], [N.A4, 0.42, N.D3],
+              [N.G4, 0.24, N.C3], [N.B4, 0.24, 0], [N.D5, 0.28, N.E3], [N.C5, 0.24, 0],
+              [N.B4, 0.26, N.G3], [N.A4, 0.26, N.D3], [N.G4, 0.48, N.G3], [N.R, 0.16, 0],
+              [N.B4, 0.24, N.G3], [N.D5, 0.24, 0], [N.G5, 0.34, N.B3], [N.A5, 0.24, 0],
+              [N.G5, 0.28, N.E3], [N.Fs5, 0.24, 0], [N.E5, 0.32, N.C3], [N.D5, 0.44, N.D3],
+              [N.E5, 0.24, N.C3], [N.Fs5, 0.24, 0], [N.G5, 0.32, N.B3], [N.D5, 0.24, 0],
+              [N.B4, 0.26, N.G3], [N.A4, 0.26, N.D3], [N.G4, 0.74, N.G3]
+            ]
+          },
+          {
+            title: 'Jingle Bells (铃儿响叮当)',
+            shortTitle: 'Jingle Bells',
+            lyrics: [
+              { step: 0, en: 'Jingle bells, jingle bells, jingle all the way ♪', zh: '叮叮当，叮叮当，铃儿响叮当' },
+              { step: 11, en: 'Oh what fun it is to ride in a one-horse open sleigh!', zh: '乘着雪橇穿梭在星光与白雪间多快乐' },
+              { step: 26, en: 'Jingle bells, jingle bells, jingle all the way ♪', zh: '欢声笑语洒满整个极光圣诞夜' },
+              { step: 37, en: 'Merry Christmas & Happy New Year ✨', zh: '愿你圣诞快乐，岁岁常欢愉' }
+            ],
+            notes: [
+              [N.E5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.48, N.G3],
+              [N.E5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.48, N.G3],
+              [N.E5, 0.24, N.C3], [N.G5, 0.24, 0], [N.C5, 0.34, N.E3], [N.D5, 0.16, 0], [N.E5, 0.76, N.C3],
+              [N.F5, 0.24, N.F3], [N.F5, 0.24, 0], [N.F5, 0.32, N.A3], [N.F5, 0.16, 0],
+              [N.F5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.24, N.G3], [N.E5, 0.14, 0], [N.E5, 0.14, 0],
+              [N.E5, 0.24, N.D3], [N.D5, 0.24, 0], [N.D5, 0.24, N.G3], [N.E5, 0.24, 0], [N.D5, 0.48, N.G3], [N.G5, 0.56, N.G3],
+              [N.E5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.48, N.G3],
+              [N.E5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.48, N.G3],
+              [N.E5, 0.24, N.C3], [N.G5, 0.24, 0], [N.C5, 0.34, N.E3], [N.D5, 0.16, 0], [N.E5, 0.72, N.C3],
+              [N.F5, 0.24, N.F3], [N.F5, 0.24, 0], [N.F5, 0.32, 0], [N.F5, 0.16, 0],
+              [N.F5, 0.24, N.C3], [N.E5, 0.24, 0], [N.E5, 0.24, N.G3], [N.E5, 0.14, 0], [N.E5, 0.14, 0],
+              [N.G5, 0.24, N.G3], [N.G5, 0.24, 0], [N.F5, 0.24, 0], [N.D5, 0.24, N.G3], [N.C5, 0.78, N.C3]
+            ]
+          },
+          {
+            title: 'We Wish You a Merry Christmas',
+            shortTitle: 'Merry Xmas',
+            lyrics: [
+              { step: 0, en: 'We wish you a Merry Christmas ♪', zh: '祝你圣诞快乐，平安顺遂' },
+              { step: 9, en: 'We wish you a Merry Christmas ♪', zh: '愿漫天星光皆为你而亮' },
+              { step: 18, en: 'We wish you a Merry Christmas,', zh: '愿所有美好与温柔如期而至' },
+              { step: 24, en: 'And a Happy New Year! 🎄', zh: '新年快乐，万事胜意！' }
+            ],
+            notes: [
+              [N.D4, 0.32, N.G3], [N.G4, 0.32, N.B3], [N.G4, 0.16, 0], [N.A4, 0.16, 0], [N.G4, 0.16, 0], [N.Fs4, 0.16, 0],
+              [N.E4, 0.32, N.C3], [N.E4, 0.32, 0], [N.E4, 0.32, N.C3],
+              [N.A4, 0.32, N.D3], [N.A4, 0.16, 0], [N.B4, 0.16, 0], [N.A4, 0.16, 0], [N.G4, 0.16, 0],
+              [N.Fs4, 0.32, N.D3], [N.D4, 0.32, 0], [N.D4, 0.32, N.D3],
+              [N.B4, 0.32, N.G3], [N.B4, 0.16, 0], [N.C5, 0.16, 0], [N.B4, 0.16, 0], [N.A4, 0.16, 0],
+              [N.G4, 0.32, N.E3], [N.E4, 0.32, 0], [N.D4, 0.16, 0], [N.D4, 0.16, 0],
+              [N.E4, 0.32, N.C3], [N.A4, 0.32, N.D3], [N.Fs4, 0.32, N.D3], [N.G4, 0.76, N.G3]
+            ]
+          },
+          {
+            title: 'Silent Night (平安夜)',
+            shortTitle: 'Silent Night',
+            lyrics: [
+              { step: 0, en: 'Silent night, holy night ♪', zh: '平安夜，圣善夜' },
+              { step: 8, en: 'All is calm, all is bright ✨', zh: '万暗中，光华射' },
+              { step: 14, en: 'Sleep in heavenly peace ♪', zh: '星河静谧，温柔守护你的梦境' },
+              { step: 26, en: 'Sleep in heavenly peace 🌙', zh: '愿今夜安宁祥和，岁岁平安' }
+            ],
+            notes: [
+              [N.G4, 0.48, N.C3], [N.A4, 0.18, 0], [N.G4, 0.34, N.E3], [N.E4, 0.86, N.C3],
+              [N.G4, 0.48, N.C3], [N.A4, 0.18, 0], [N.G4, 0.34, N.E3], [N.E4, 0.86, N.C3],
+              [N.D5, 0.62, N.G3], [N.D5, 0.32, 0], [N.B4, 0.88, N.G3],
+              [N.C5, 0.62, N.C3], [N.C5, 0.32, 0], [N.G4, 0.88, N.C3],
+              [N.A4, 0.62, N.F3], [N.A4, 0.32, 0], [N.C5, 0.48, N.A3], [N.B4, 0.18, 0], [N.A4, 0.34, 0],
+              [N.G4, 0.48, N.C3], [N.A4, 0.18, 0], [N.G4, 0.34, N.E3], [N.E4, 0.88, N.C3],
+              [N.D5, 0.62, N.G3], [N.D5, 0.32, 0], [N.F5, 0.48, N.G3], [N.D5, 0.18, 0], [N.B4, 0.34, 0],
+              [N.C5, 0.88, N.C3], [N.E5, 0.86, N.G3],
+              [N.C5, 0.42, N.C3], [N.G4, 0.24, 0], [N.E4, 0.34, 0], [N.G4, 0.42, N.G3], [N.F4, 0.24, 0], [N.D4, 0.34, 0], [N.C4, 1.05, N.C3]
+            ]
+          }
         ];
+      }
+
+      // 构建柔和音乐厅立体声混响脉冲响应（纯数学生成，零外部音频文件）
+      createReverbBuffer(ctx, duration = 1.6, decay = 2.8) {
+        const rate = ctx.sampleRate;
+        const length = Math.floor(rate * duration);
+        const impulse = ctx.createBuffer(2, length, rate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = impulse.getChannelData(ch);
+          for (let i = 0; i < length; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+          }
+        }
+        return impulse;
       }
 
       ensureCtx() {
         if (!this.ctx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           this.ctx = new AudioCtx();
+
+          // 母线链路：暖色低通滤波 -> 干湿混响分离 -> 动态压缩防破音 -> 扬声器
+          const compressor = this.ctx.createDynamicsCompressor();
+          compressor.threshold.value = -16;
+          compressor.knee.value = 18;
+          compressor.ratio.value = 4;
+          compressor.attack.value = 0.005;
+          compressor.release.value = 0.18;
+          compressor.connect(this.ctx.destination);
+
+          const warmFilter = this.ctx.createBiquadFilter();
+          warmFilter.type = 'lowpass';
+          warmFilter.frequency.value = 6200;
+          warmFilter.connect(compressor);
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.92;
+          this.masterGain.connect(warmFilter);
+
+          this.dryGain = this.ctx.createGain();
+          this.dryGain.gain.value = 0.78;
+          this.dryGain.connect(this.masterGain);
+
+          const convolver = this.ctx.createConvolver();
+          convolver.buffer = this.createReverbBuffer(this.ctx, 1.5, 2.6);
+          this.wetGain = this.ctx.createGain();
+          this.wetGain.gain.value = 0.28;
+          convolver.connect(this.wetGain);
+          this.wetGain.connect(this.masterGain);
+          this.reverbNode = convolver;
         }
         if (this.ctx.state === 'suspended') {
-          this.ctx.resume();
+          this.ctx.resume().catch(() => {});
         }
       }
 
-      playBellNote(freq, duration = 0.6, gainLevel = 0.11) {
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
+      // 在精确的音频硬件时间戳 startTime 上调度单个清澈八音盒/温暖和弦音符
+      scheduleNoteAt(freq, startTime, duration = 0.5, gainLevel = 0.13, isBass = false) {
+        if (!this.ctx || !freq || !this.dryGain) return;
         const osc1 = this.ctx.createOscillator();
         const osc2 = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
+        const noteGain = this.ctx.createGain();
+        const overtoneGain = this.ctx.createGain();
 
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(freq, now);
+        osc1.type = isBass ? 'sine' : 'triangle';
+        osc1.frequency.setValueAtTime(freq, startTime);
 
-        // 八音盒泛音（高八度微弱金属泛音）
-        osc2.type = 'triangle';
-        osc2.frequency.setValueAtTime(freq * 2.0, now);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(isBass ? freq * 1.5 : freq * 2.0, startTime);
+        overtoneGain.gain.setValueAtTime(isBass ? 0.12 : 0.2, startTime);
 
-        const gain2 = this.ctx.createGain();
-        gain2.gain.setValueAtTime(0.18, now);
+        const attack = isBass ? 0.035 : 0.012;
+        const releaseTime = Math.max(duration * (isBass ? 2.1 : 1.75), 0.35);
 
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration * 1.9);
+        noteGain.gain.setValueAtTime(0.0001, startTime);
+        noteGain.gain.linearRampToValueAtTime(gainLevel, startTime + attack);
+        noteGain.gain.exponentialRampToValueAtTime(0.0006, startTime + releaseTime);
 
-        osc1.connect(gain);
-        osc2.connect(gain2);
-        gain2.connect(gain);
-        gain.connect(this.ctx.destination);
+        osc1.connect(noteGain);
+        osc2.connect(overtoneGain);
+        overtoneGain.connect(noteGain);
+        noteGain.connect(this.dryGain);
+        if (this.reverbNode) noteGain.connect(this.reverbNode);
 
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + duration * 2.0);
-        osc2.stop(now + duration * 2.0);
+        osc1.start(startTime);
+        osc2.start(startTime);
+        const stopAt = startTime + releaseTime + 0.05;
+        osc1.stop(stopAt);
+        osc2.stop(stopAt);
+
+        this.activeNodes.add(osc1);
+        this.activeNodes.add(osc2);
+        osc1.onended = () => {
+          this.activeNodes.delete(osc1);
+          this.activeNodes.delete(osc2);
+          try {
+            osc1.disconnect();
+            osc2.disconnect();
+            overtoneGain.disconnect();
+            noteGain.disconnect();
+          } catch { /* ignore */ }
+        };
       }
 
       playWishChime() {
         try {
           this.ensureCtx();
+          const t0 = this.ctx.currentTime + 0.02;
           [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
-            setTimeout(() => this.playBellNote(f, 0.75, 0.09), idx * 75);
+            this.scheduleNoteAt(f, t0 + idx * 0.075, 0.72, 0.085, false);
           });
         } catch (e) { /* 忽略浏览器未交互音频限制 */ }
       }
 
-      scheduleNext() {
-        if (!this.isPlaying) return;
-        const [freq, dur] = this.melody[this.stepIndex % this.melody.length];
-        this.playBellNote(freq, dur, 0.1);
-        this.stepIndex++;
-        this.timer = setTimeout(() => this.scheduleNext(), dur * 1000);
+      renderLyricFor(trackIdx, stepIdx) {
+        const bar = document.getElementById('lyrics-bar');
+        const songTag = document.getElementById('lyric-song-tag');
+        const mainLine = document.getElementById('lyric-line-main');
+        const subLine = document.getElementById('lyric-line-sub');
+        if (!bar) return;
+
+        if (!this.isPlaying) {
+          bar.classList.remove('visible');
+          this.lastLyricKey = '';
+          return;
+        }
+
+        // 真人原声 MP3 歌曲模式
+        if (this.playMode === 'real_songs') {
+          bar.classList.add('visible');
+          if (this.realSongs.length === 0) {
+            songTag.textContent = '🎤 真人原声歌曲模式 · 尚未导入歌曲';
+            mainLine.textContent = '点击「🎤 选歌·模式」导入本地 MP3 圣诞歌曲';
+            subLine.textContent = '支持多选 MP3 / M4A / WAV 自动流畅轮播';
+            return;
+          }
+          const cur = this.realSongs[this.realSongIndex % this.realSongs.length];
+          songTag.textContent = `🎤 原声歌曲 (${this.realSongIndex + 1}/${this.realSongs.length})`;
+          mainLine.textContent = `♪ ${cur.title}`;
+          subLine.textContent = '真人原声高音质播放中 · 点击切歌';
+          return;
+        }
+
+        const track = this.tracks[trackIdx];
+        const isSuspended = this.ctx && this.ctx.state === 'suspended';
+        let activeLyric = track.lyrics ? track.lyrics[0] : { en: track.title, zh: '' };
+        if (track.lyrics) {
+          for (let i = 0; i < track.lyrics.length; i++) {
+            if (stepIdx >= track.lyrics[i].step) activeLyric = track.lyrics[i];
+          }
+        }
+
+        const key = `${this.playMode}|${trackIdx}|${activeLyric.en}|${isSuspended}`;
+        if (key === this.lastLyricKey) return;
+        this.lastLyricKey = key;
+
+        bar.classList.add('visible');
+        songTag.textContent = isSuspended
+          ? `♪ 轻触屏幕任意处开启圣诞歌声 (${trackIdx + 1}/${this.tracks.length})`
+          : `♪ NOW PLAYING (${trackIdx + 1}/${this.tracks.length}) · ${track.title}`;
+        mainLine.textContent = activeLyric.en;
+        subLine.textContent = activeLyric.zh;
+      }
+
+      updateLyricsDisplay() {
+        this.renderLyricFor(this.trackIndex, this.stepIndex);
+      }
+
+      updateMusicUI(trackIdx = this.trackIndex) {
+        const btn = document.getElementById('music-toggle-btn');
+        const label = document.getElementById('music-btn-label');
+        if (this.playMode === 'real_songs') {
+          if (this.isPlaying && this.realSongs.length > 0) {
+            const cur = this.realSongs[this.realSongIndex % this.realSongs.length];
+            btn.classList.add('active');
+            label.textContent = cur.title.slice(0, 10);
+            btn.title = `原声歌曲播放中: ${cur.title}`;
+          } else {
+            btn.classList.remove('active');
+            label.textContent = '原声歌曲';
+          }
+          this.renderLyricFor(trackIdx, this.stepIndex);
+          if (typeof renderMusicModalLists === 'function') renderMusicModalLists();
+          return;
+        }
+
+        const track = this.tracks[trackIdx];
+        if (this.isPlaying) {
+          btn.classList.add('active');
+          label.textContent = track.shortTitle;
+          btn.title = `正在轮播 (${trackIdx + 1}/${this.tracks.length}): ${track.title}`;
+        } else {
+          btn.classList.remove('active');
+          label.textContent = '圣诞歌单';
+          btn.title = '点击轮流播放 7 首热门圣诞歌曲';
+        }
+        this.renderLyricFor(trackIdx, this.stepIndex);
+        if (typeof renderMusicModalLists === 'function') renderMusicModalLists();
+      }
+
+      playCurrentRealSong() {
+        if (this.realSongs.length === 0) {
+          this.updateMusicUI();
+          return;
+        }
+        this.clearScheduledAudio();
+        const cur = this.realSongs[this.realSongIndex % this.realSongs.length];
+        this.audioEl.src = cur.url;
+        this.isPlaying = true;
+        this.audioEl.play().catch(() => {});
+        this.updateMusicUI();
+      }
+
+      setMode(newMode) {
+        this.playMode = newMode;
+        this.lastLyricKey = '';
+        if (newMode === 'real_songs') {
+          this.clearScheduledAudio();
+          if (this.realSongs.length > 0) {
+            this.playCurrentRealSong();
+          } else {
+            this.audioEl.pause();
+            this.updateMusicUI();
+          }
+        } else {
+          this.audioEl.pause();
+          if (this.isPlaying) {
+            this.clearScheduledAudio();
+            this.ensureCtx();
+            this.nextNoteTime = this.ctx.currentTime + 0.05;
+            this.updateMusicUI();
+            this.runLookaheadScheduler();
+            this.schedulerInterval = setInterval(() => this.runLookaheadScheduler(), this.lookaheadMs);
+          } else {
+            this.start();
+          }
+        }
+      }
+
+      addRealSongs(songItems, autoPlayFirstNew = true) {
+        const startIdx = this.realSongs.length;
+        songItems.forEach((item) => this.realSongs.push(item));
+        if (autoPlayFirstNew && this.realSongs.length > 0) {
+          this.playMode = 'real_songs';
+          this.realSongIndex = startIdx;
+          this.playCurrentRealSong();
+        } else {
+          this.updateMusicUI();
+        }
+      }
+
+      selectBuiltinTrack(idx) {
+        if (this.playMode === 'real_songs') this.playMode = 'musicbox';
+        this.audioEl.pause();
+        this.ensureCtx();
+        this.clearScheduledAudio();
+        this.trackIndex = idx % this.tracks.length;
+        this.stepIndex = 0;
+        this.isPlaying = true;
+        this.nextNoteTime = this.ctx.currentTime + 0.05;
+        this.lastLyricKey = '';
+        this.updateMusicUI();
+        this.runLookaheadScheduler();
+        this.schedulerInterval = setInterval(() => this.runLookaheadScheduler(), this.lookaheadMs);
+      }
+
+      // 核心前瞻调度器：提前将未来 320ms 内的所有音符精准写入音频硬件线程，彻底杜绝卡顿
+      runLookaheadScheduler() {
+        if (!this.isPlaying || !this.ctx) return;
+
+        // 若音频上下文因自动播放策略处于挂起状态，等待唤醒而不推进指针
+        if (this.ctx.state === 'suspended') {
+          this.nextNoteTime = this.ctx.currentTime + 0.08;
+          this.renderLyricFor(this.trackIndex, this.stepIndex);
+          return;
+        }
+
+        // 若因切后台导致时钟滞后，平滑对齐当前硬件时钟，防止音符堆叠爆音
+        if (this.nextNoteTime < this.ctx.currentTime - 0.15) {
+          this.nextNoteTime = this.ctx.currentTime + 0.05;
+        }
+
+        while (this.nextNoteTime < this.ctx.currentTime + this.scheduleAheadSec) {
+          const curTrackIdx = this.trackIndex;
+          const curStepIdx = this.stepIndex;
+          const track = this.tracks[curTrackIdx];
+
+          if (curStepIdx >= track.notes.length) {
+            this.trackIndex = (this.trackIndex + 1) % this.tracks.length;
+            this.stepIndex = 0;
+            this.nextNoteTime += 0.65;
+            const newTrackIdx = this.trackIndex;
+            const uiDelayMs = Math.max(0, (this.nextNoteTime - this.ctx.currentTime) * 1000);
+            const tId = setTimeout(() => {
+              if (this.isPlaying) this.updateMusicUI(newTrackIdx);
+            }, uiDelayMs);
+            this.scheduledLyricTimers.push(tId);
+            continue;
+          }
+
+          const [freq, dur, bassFreq] = track.notes[curStepIdx];
+          if (freq) this.scheduleNoteAt(freq, this.nextNoteTime, dur, 0.125, false);
+          if (bassFreq) this.scheduleNoteAt(bassFreq, this.nextNoteTime, dur * 1.45, 0.068, true);
+
+          // 仅在歌词切换点安排精准 UI 刷新，零多余 DOM 重排
+          if (track.lyrics && track.lyrics.some((l) => l.step === curStepIdx)) {
+            const delayMs = Math.max(0, (this.nextNoteTime - this.ctx.currentTime) * 1000);
+            const tId = setTimeout(() => {
+              if (this.isPlaying) this.renderLyricFor(curTrackIdx, curStepIdx);
+            }, delayMs);
+            this.scheduledLyricTimers.push(tId);
+          }
+
+          this.nextNoteTime += dur;
+          this.stepIndex++;
+        }
+      }
+
+      clearScheduledAudio() {
+        clearInterval(this.schedulerInterval);
+        this.schedulerInterval = null;
+        this.scheduledLyricTimers.forEach((id) => clearTimeout(id));
+        this.scheduledLyricTimers = [];
+        this.activeNodes.forEach((osc) => {
+          try { osc.stop(); osc.disconnect(); } catch { /* ignore */ }
+        });
+        this.activeNodes.clear();
       }
 
       start() {
+        if (this.playMode === 'real_songs') {
+          if (this.realSongs.length > 0) this.playCurrentRealSong();
+          return;
+        }
         this.ensureCtx();
-        if (this.isPlaying) return;
+        if (this.isPlaying) {
+          this.updateMusicUI();
+          return;
+        }
         this.isPlaying = true;
-        this.scheduleNext();
-        document.getElementById('music-toggle-btn').classList.add('active');
-        document.getElementById('music-btn-label').textContent = '演奏中';
+        this.nextNoteTime = this.ctx.currentTime + 0.06;
+        this.lastLyricKey = '';
+        this.updateMusicUI();
+        this.runLookaheadScheduler();
+        this.schedulerInterval = setInterval(() => this.runLookaheadScheduler(), this.lookaheadMs);
       }
 
       stop() {
         this.isPlaying = false;
-        clearTimeout(this.timer);
-        document.getElementById('music-toggle-btn').classList.remove('active');
-        document.getElementById('music-btn-label').textContent = '八音盒';
+        this.clearScheduledAudio();
+        this.audioEl.pause();
+        this.lastLyricKey = '';
+        this.updateMusicUI();
+      }
+
+      nextTrack() {
+        if (this.playMode === 'real_songs') {
+          if (this.realSongs.length > 0) {
+            this.realSongIndex = (this.realSongIndex + 1) % this.realSongs.length;
+            this.playCurrentRealSong();
+          }
+          return;
+        }
+        this.ensureCtx();
+        this.clearScheduledAudio();
+        this.trackIndex = (this.trackIndex + 1) % this.tracks.length;
+        this.stepIndex = 0;
+        this.isPlaying = true;
+        this.nextNoteTime = this.ctx.currentTime + 0.05;
+        this.lastLyricKey = '';
+        this.updateMusicUI();
+        this.runLookaheadScheduler();
+        this.schedulerInterval = setInterval(() => this.runLookaheadScheduler(), this.lookaheadMs);
       }
 
       toggle() {
         if (this.isPlaying) this.stop();
         else this.start();
+      }
+
+      // 打开页面默认自动播放；若浏览器自动播放策略暂时挂起音频，则在用户首次轻触/点击屏幕时无感唤醒
+      autoStartOnLoad() {
+        try {
+          this.start();
+          const unlockAudio = () => {
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().then(() => {
+                this.nextNoteTime = this.ctx.currentTime + 0.05;
+                this.lastLyricKey = '';
+                this.updateLyricsDisplay();
+                this.runLookaheadScheduler();
+              }).catch(() => {});
+            }
+          };
+          ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((evt) => {
+            window.addEventListener(evt, unlockAudio, { once: true, capture: true });
+          });
+        } catch (e) { /* 忽略不支持音频环境 */ }
       }
     }
     const musicBox = new ChristmasMusicBox();
@@ -3220,17 +3900,23 @@
       relayoutAllPhotoFrames();
     }
 
-    // 渲染定制工坊中的可更换照片缩略图网格
+    // 渲染定制工坊中的可更换照片缩略图网格（支持替换默认 6 张 + 持续新增最多 24 张）
     function renderComposePhotoGrid() {
       const grid = document.getElementById('compose-photo-grid');
       if (!grid) return;
       grid.innerHTML = '';
+
+      const countLabel = document.getElementById('compose-photo-count-label');
+      if (countLabel) {
+        countLabel.textContent = `3. 定制照片墙（当前 ${APP_STATE.photoSlots.length} 张 · 默认 6 张均可替换，支持新增更多）`;
+      }
 
       APP_STATE.photoSlots.forEach((slot, idx) => {
         const card = document.createElement('div');
         card.className = 'photo-slot-card';
         card.innerHTML = `
           <img src="${slot.previewUrl}" alt="${slot.title}" />
+          <span style="position:absolute;top:4px;left:5px;z-index:2;padding:1px 6px;border-radius:4px;background:rgba(2,6,17,0.78);border:1px solid rgba(212,175,55,0.45);color:#f9e6b3;font-size:0.62rem;">#${idx + 1}${slot.isDefault ? ' 默认' : ''}</span>
           <div class="photo-slot-overlay">
             <button type="button" class="slot-mini-btn replace-btn" data-idx="${idx}">🔄 更换</button>
             ${APP_STATE.photoSlots.length > 1 ? `<button type="button" class="slot-mini-btn del del-btn" data-idx="${idx}">✕</button>` : ''}
@@ -3239,11 +3925,11 @@
         grid.appendChild(card);
       });
 
-      // 添加新照片入口卡片
-      if (APP_STATE.photoSlots.length < 12) {
+      // 添加更多照片入口卡片（支持最多 24 张）
+      if (APP_STATE.photoSlots.length < 24) {
         const addCard = document.createElement('div');
         addCard.className = 'photo-slot-card photo-add-slot';
-        addCard.innerHTML = `<span style="font-size:1.3rem;">＋</span><span>添加照片</span>`;
+        addCard.innerHTML = `<span style="font-size:1.35rem;">＋</span><span>新增更多照片</span>`;
         addCard.addEventListener('click', () => {
           document.getElementById('photo-upload-input').click();
         });
@@ -3262,6 +3948,19 @@
           deletePhotoSlot(Number(btn.dataset.idx));
         });
       });
+    }
+
+    function resetToDefaultPhotos() {
+      while (APP_STATE.photoFrames.length > 0) {
+        const f = APP_STATE.photoFrames.pop();
+        if (f.userData.photoPlane && f.userData.photoPlane.material.map) {
+          f.userData.photoPlane.material.map.dispose();
+        }
+        photoWallGroup.remove(f);
+      }
+      APP_STATE.photoSlots = [];
+      initDefaultPhotoWall();
+      relayoutAllPhotoFrames();
     }
 
     // 当用户修改左上角自定义祝福语时，若第 1 张仍是默认卡片则同步重绘其祝福语
@@ -3425,6 +4124,19 @@
         singleReplaceInput.value = '';
       });
 
+      // 绑定批量新增照片与恢复默认 6 张按钮
+      const batchAddBtn = document.getElementById('batch-add-photos-btn');
+      if (batchAddBtn) {
+        batchAddBtn.addEventListener('click', () => uploadInput.click());
+      }
+      const resetDefaultBtn = document.getElementById('reset-default-photos-btn');
+      if (resetDefaultBtn) {
+        resetDefaultBtn.addEventListener('click', () => {
+          resetToDefaultPhotos();
+          musicBox.playWishChime();
+        });
+      }
+
       // 绑定 4 种不同风格 3D 圣诞树造型切换按钮（主界面与定制工坊同步）
       document.querySelectorAll('.tree-style-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -3498,9 +4210,111 @@
         });
       });
 
-      // 绑定八音盒音乐开关
+      // 绑定热门圣诞歌单轮播、切歌、音乐模式弹窗与原声 MP3 导入
       document.getElementById('music-toggle-btn').addEventListener('click', () => {
         musicBox.toggle();
+      });
+      document.getElementById('music-next-btn').addEventListener('click', () => {
+        musicBox.nextTrack();
+      });
+      document.getElementById('lyrics-bar').addEventListener('click', () => {
+        if (musicBox.playMode === 'real_songs' && musicBox.realSongs.length === 0) {
+          openMusicModal();
+          return;
+        }
+        if (musicBox.ctx && musicBox.ctx.state === 'suspended') {
+          musicBox.ctx.resume().then(() => musicBox.updateLyricsDisplay());
+        } else {
+          musicBox.nextTrack();
+        }
+      });
+
+      const musicModal = document.getElementById('music-modal');
+      const mp3Input = document.getElementById('mp3-upload-input');
+
+      window.renderMusicModalLists = function renderMusicModalLists() {
+        // 同步模式标签高亮
+        document.querySelectorAll('.music-mode-tab').forEach((tab) => {
+          tab.classList.toggle('active', tab.dataset.musicMode === musicBox.playMode);
+        });
+        document.getElementById('musicbox-playlist-panel').style.display =
+          musicBox.playMode === 'real_songs' ? 'none' : 'block';
+        document.getElementById('realsongs-playlist-panel').style.display =
+          musicBox.playMode === 'real_songs' ? 'block' : 'none';
+
+        // 渲染内置 7 首热门歌单
+        const builtinList = document.getElementById('builtin-playlist-list');
+        if (builtinList) {
+          builtinList.innerHTML = '';
+          musicBox.tracks.forEach((tr, idx) => {
+            const row = document.createElement('div');
+            row.className = 'playlist-row' + (musicBox.playMode !== 'real_songs' && musicBox.trackIndex === idx ? ' active' : '');
+            row.innerHTML = `<span>${idx + 1}. ${tr.title}</span><span>${musicBox.trackIndex === idx && musicBox.isPlaying && musicBox.playMode !== 'real_songs' ? '🔊 播放中' : '▶'}</span>`;
+            row.addEventListener('click', () => musicBox.selectBuiltinTrack(idx));
+            builtinList.appendChild(row);
+          });
+        }
+
+        // 渲染真人原声 MP3 歌曲列表
+        const realList = document.getElementById('real-songs-list');
+        if (realList) {
+          realList.innerHTML = '';
+          if (musicBox.realSongs.length === 0) {
+            realList.innerHTML = `<div style="text-align:center;padding:18px 10px;color:var(--text-muted);font-size:0.78rem;">尚未添加原声歌曲，请点击下方「导入本地原声歌曲」或粘贴 MP3 链接 🎵</div>`;
+          } else {
+            musicBox.realSongs.forEach((song, idx) => {
+              const row = document.createElement('div');
+              row.className = 'playlist-row' + (musicBox.playMode === 'real_songs' && musicBox.realSongIndex === idx ? ' active' : '');
+              row.innerHTML = `<span>🎤 ${idx + 1}. ${song.title}</span><span>${musicBox.realSongIndex === idx && musicBox.isPlaying && musicBox.playMode === 'real_songs' ? '🔊 播放中' : '▶'}</span>`;
+              row.addEventListener('click', () => {
+                musicBox.playMode = 'real_songs';
+                musicBox.realSongIndex = idx;
+                musicBox.playCurrentRealSong();
+              });
+              realList.appendChild(row);
+            });
+          }
+        }
+      };
+
+      function openMusicModal() {
+        window.renderMusicModalLists();
+        musicModal.classList.add('open');
+      }
+
+      document.getElementById('open-music-modal-btn').addEventListener('click', openMusicModal);
+      document.getElementById('close-music-modal').addEventListener('click', () => musicModal.classList.remove('open'));
+      musicModal.addEventListener('click', (e) => {
+        if (e.target === musicModal) musicModal.classList.remove('open');
+      });
+
+      document.querySelectorAll('.music-mode-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          musicBox.setMode(tab.dataset.musicMode);
+          window.renderMusicModalLists();
+        });
+      });
+
+      document.getElementById('upload-mp3-btn').addEventListener('click', () => mp3Input.click());
+      mp3Input.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const added = files.map((f) => ({
+          title: f.name.replace(/\.[^/.]+$/, ''),
+          url: URL.createObjectURL(f),
+          isLocal: true
+        }));
+        musicBox.addRealSongs(added, true);
+        mp3Input.value = '';
+      });
+
+      document.getElementById('add-audio-url-btn').addEventListener('click', () => {
+        const input = document.getElementById('custom-audio-url-input');
+        const url = input.value.trim();
+        if (!url) return;
+        const guessName = decodeURIComponent(url.split('/').pop().split('?')[0] || '在线圣诞原声歌曲').replace(/\.[^/.]+$/, '');
+        musicBox.addRealSongs([{ title: guessName, url, isLocal: false }], true);
+        input.value = '';
       });
 
       // 绑定放飞许愿星灯弹窗
@@ -3956,26 +4770,33 @@
       const camBtnLabel = document.getElementById('camera-btn-label');
       const statusPill = document.getElementById('gesture-status-pill');
       const placeholder = document.getElementById('camera-placeholder');
+      let isStartingCamera = false;
 
-      toggleCamBtn.addEventListener('click', async () => {
-        if (webcamRunning) {
-          stopWebcam();
-          return;
-        }
+      async function startWebcam(isAutoStart = false) {
+        if (webcamRunning || isStartingCamera) return;
+        isStartingCamera = true;
 
         try {
-          camBtnLabel.textContent = '加载手势模型...';
-          statusPill.textContent = '初始化 MediaPipe...';
+          camBtnLabel.textContent = '申请摄像头...';
+          statusPill.textContent = '申请摄像头权限中...';
+          placeholder.innerHTML = '正在申请摄像头权限<br/>请点击浏览器弹出的「允许」';
 
-          if (!handLandmarker) {
-            // 动态加载 @mediapipe/tasks-vision
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('当前环境不支持摄像头 API');
+          }
+
+          // 第一时间直接申请摄像头权限，同时并行加载 MediaPipe 手势识别引擎
+          const streamPromise = navigator.mediaDevices.getUserMedia({
+            video: { width: 320, height: 240, facingMode: 'user' }
+          });
+
+          const modelPromise = (async () => {
+            if (handLandmarker) return handLandmarker;
             const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
             const { FilesetResolver, HandLandmarker } = visionModule;
-
             const vision = await FilesetResolver.forVisionTasks(
               'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
             );
-
             handLandmarker = await HandLandmarker.createFromOptions(vision, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
@@ -3984,40 +4805,54 @@
               runningMode: 'VIDEO',
               numHands: 1
             });
-          }
+            return handLandmarker;
+          })();
 
-          // 请求摄像头流
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: 320, height: 240, facingMode: 'user' }
-          });
-
+          const stream = await streamPromise;
           videoEl.srcObject = stream;
           await videoEl.play();
-
           videoEl.style.display = 'block';
           placeholder.style.display = 'none';
+          camBtnLabel.textContent = '加载手势模型...';
+          statusPill.textContent = '加载 AI 手势模型...';
+
+          await modelPromise;
+
           webcamRunning = true;
           APP_STATE.cameraActive = true;
           APP_STATE.demoGestureActive = false;
           document.getElementById('demo-gesture-btn').classList.remove('active');
-          document.getElementById('demo-btn-label').textContent = '手势巡礼演示';
+          document.getElementById('demo-btn-label').textContent = '巡礼演示';
 
           toggleCamBtn.classList.add('active');
-          camBtnLabel.textContent = '关闭手势识别';
+          camBtnLabel.textContent = '关闭手势';
           statusPill.textContent = '实时手部追踪中';
           statusPill.classList.add('live');
 
         } catch (err) {
           console.warn('摄像头或 MediaPipe 启动提示:', err);
-          camBtnLabel.textContent = '开启手势识别';
-          statusPill.textContent = '未检测到摄像头 · 已开启虚拟演示';
-          placeholder.innerHTML = '未检测到可用摄像头权限<br/>已为您自动开启「手势巡礼演示」';
-          // 若用户设备无摄像头，优雅回退至虚拟手势演示模式
-          APP_STATE.demoGestureActive = true;
-          document.getElementById('demo-gesture-btn').classList.add('active');
-          document.getElementById('demo-btn-label').textContent = '停止巡礼演示';
+          if (videoEl.srcObject) {
+            videoEl.srcObject.getTracks().forEach((t) => t.stop());
+            videoEl.srcObject = null;
+          }
+          videoEl.style.display = 'none';
+          placeholder.style.display = 'block';
+          camBtnLabel.textContent = '手势识别';
+
+          if (isAutoStart) {
+            statusPill.textContent = '待机 · 鼠标/触控';
+            placeholder.innerHTML = '未获取到摄像头权限<br/>可点击「手势识别」重试或直接鼠标/触控操作';
+          } else {
+            statusPill.textContent = '未检测到摄像头 · 已开启虚拟演示';
+            placeholder.innerHTML = '未检测到可用摄像头权限<br/>已为您自动开启「巡礼演示」';
+            APP_STATE.demoGestureActive = true;
+            document.getElementById('demo-gesture-btn').classList.add('active');
+            document.getElementById('demo-btn-label').textContent = '停止演示';
+          }
+        } finally {
+          isStartingCamera = false;
         }
-      });
+      }
 
       function stopWebcam() {
         webcamRunning = false;
@@ -4027,13 +4862,22 @@
           videoEl.srcObject = null;
         }
         videoEl.style.display = 'none';
+        placeholder.innerHTML = '已暂停手势识别<br/>点击上方「手势识别」可重新开启';
         placeholder.style.display = 'block';
         landmarkCtx.clearRect(0, 0, landmarkCanvas.width, landmarkCanvas.height);
         toggleCamBtn.classList.remove('active');
-        camBtnLabel.textContent = '开启手势识别';
+        camBtnLabel.textContent = '手势识别';
         statusPill.textContent = '待机 · 鼠标/触控';
         statusPill.classList.remove('live');
       }
+
+      toggleCamBtn.addEventListener('click', () => {
+        if (webcamRunning) stopWebcam();
+        else startWebcam(false);
+      });
+
+      // 打开页面时默认直接开启手势识别并申请摄像头权限
+      setTimeout(() => startWebcam(true), 450);
     }
 
     /**
@@ -4452,12 +5296,13 @@
       bloomPass.resolution.set(w, h);
     });
 
-    // 启动初始化并淡出加载屏
+    // 启动初始化、默认开启音乐盒轮播并淡出加载屏
     initHeaderAndBlessingUI();
     initUIBindings();
     initPointerInteractions();
     initMediaPipeHandTracking();
     animate();
+    musicBox.autoStartOnLoad();
 
     const loadingScreen = document.getElementById('loading-screen');
     if (loadingScreen) {
